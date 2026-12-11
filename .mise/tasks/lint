@@ -3,6 +3,7 @@ set -euo pipefail
 pnpm exec oxlint
 pnpm exec knip
 shellcheck \
+  .github/workflows/branch-name.sh \
   .github/workflows/changed.sh \
   .agents/skills/playbook-verify-action-review/scripts/*.sh \
   .mise/tasks/setup \

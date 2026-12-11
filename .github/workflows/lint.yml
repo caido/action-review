@@ -15,7 +15,7 @@ jobs:
     name: Changes
     uses: $/.github/workflows/changes.yml
     with:
-      pattern: '^(src/|tests/|\.agents/skills/playbook-verify-action-review/scripts/|\.github/workflows/changes\.yml$|\.github/workflows/changed\.sh$|\.github/workflows/node-check\.yml$|\.github/workflows/lint\.yml$|package\.json$|pnpm-lock\.yaml$|tsconfig\.json$|\.oxlintrc\.json$|knip\.json$|\.mise/config\.toml$|\.mise/mise\.lock$|\.mise/tasks/)'
+      pattern: '^(src/|tests/|\.agents/skills/playbook-verify-action-review/scripts/|\.github/workflows/branch-name\.sh$|\.github/workflows/changes\.yml$|\.github/workflows/changed\.sh$|\.github/workflows/node-check\.yml$|\.github/workflows/lint\.yml$|package\.json$|pnpm-lock\.yaml$|tsconfig\.json$|\.oxlintrc\.json$|knip\.json$|\.mise/config\.toml$|\.mise/mise\.lock$|\.mise/tasks/)'
 
   lint:
     name: Lint

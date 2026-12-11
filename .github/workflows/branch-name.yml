@@ -7,7 +7,8 @@ on:
       - reopened
       - synchronize
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: branch-name-${{ github.ref }}
@@ -19,8 +20,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Validate branch name
-        uses: caido/action-branch-name@182b19bdc8ba9bf6023e2501b3c7dd806f349a1e # main
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          branch: ${{ github.head_ref }}
-          teams: ENG,MAN,SUP,NON,CLD
+          persist-credentials: false
+
+      - name: Validate branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+          TEAMS: ENG,MAN,SUP,NON,CLD
+        run: .github/workflows/branch-name.sh
