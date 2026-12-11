@@ -176,6 +176,22 @@ export async function run(input: {
   if (parsed.kind === "error") return parsed;
   const planned = buildReviewerRequests(parsed.config, input.pullRequest);
   if (planned.kind === "error") {
+    const owner = conclusionFor(parsed.config, input.pullRequest);
+    if (owner.conclusion === "success") {
+      await input.github.publishCheck({
+        name: CHECK_NAME,
+        headSha: input.pullRequest.headSha,
+        conclusion: "success",
+        title: CHECK_NAME,
+        summary: owner.summary,
+      });
+      return {
+        kind: "completed",
+        conclusion: "success",
+        summary: owner.summary,
+        requested: [],
+      };
+    }
     await input.github.publishCheck({
       name: CHECK_NAME,
       headSha: input.pullRequest.headSha,

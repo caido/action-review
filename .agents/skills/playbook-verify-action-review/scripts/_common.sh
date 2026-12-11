@@ -176,16 +176,23 @@ get_group_pids() {
   local line
   local pid
   local group
+  local stat
   while IFS= read -r line || [ -n "$line" ]; do
     line="$(trim "$line")"
     [ -n "$line" ] || continue
     pid="${line%% *}"
-    group="${line##* }"
+    rest="${line#*"${pid}"}"
+    rest="$(trim "$rest")"
+    group="${rest%% *}"
+    stat="$(trim "${rest#*"${group}"}")"
+    case "$stat" in
+    Z* | z*) continue ;;
+    esac
     if [ "$group" = "$pgid" ]; then
       printf '%s\n' "$pid"
     fi
   done <<EOF
-$(LC_ALL=C ps -A -o pid= -o pgid= 2>/dev/null || true)
+$(LC_ALL=C ps -A -o pid= -o pgid= -o stat= 2>/dev/null || true)
 EOF
 }
 

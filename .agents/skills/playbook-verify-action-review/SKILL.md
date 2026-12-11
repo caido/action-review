@@ -14,6 +14,7 @@ This action has no database, so these steps do not call `reset-guard.sh`.
 Build the action, record the bundle digest, and start the stand-in on port 41731.
 
 ```bash
+set -euo pipefail
 SKILL=".agents/skills/playbook-verify-action-review"
 EVIDENCE="${SKILL}/evidence"
 NODE="$(mise which node)"
@@ -38,6 +39,7 @@ The stand-in is ready when it prints `listening 127.0.0.1:41731` and `wait-liste
 Run Doctor after Launch and again when a drive fails.
 
 ```bash
+set -euo pipefail
 SKILL=".agents/skills/playbook-verify-action-review"
 EVIDENCE="${SKILL}/evidence"
 NODE="$(mise which node)"

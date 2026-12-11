@@ -45,6 +45,20 @@ if [ ! -d "$state_dir" ]; then
   exit 1
 fi
 
+if [ -f "$state" ]; then
+  if parse_state_file "$state"; then
+    old_status=0
+    get_run_status "$verify_run_pid" "$verify_run_lstart" "$verify_run_exe" || old_status=$?
+    if [ "$old_status" -ne 2 ] || [ -n "$(get_group_pids "$verify_run_pid")" ]; then
+      printf 'start-run: %s records a run that is still active; run stop-run.sh first\n' "$state" >&2
+      exit 1
+    fi
+  else
+    printf 'start-run: state file %s is not a recorded run\n' "$state" >&2
+    exit 1
+  fi
+fi
+
 recorded="0"
 pid=""
 stop_unrecorded_group() {

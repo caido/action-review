@@ -14,6 +14,9 @@ describe("README", () => {
     expect(readme).toContain("contents: read");
     expect(readme).toContain("pull-requests: write");
     expect(readme).toContain("checks: write");
+    expect(readme).toContain("number of usernames in that group");
+    expect(readme).toContain("- dismissed");
+    expect(readme).toContain("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
     expect(readme).toContain("uses: caido/action-review@main");
     expect(readme).not.toContain("repo-token");
   });

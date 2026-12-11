@@ -13,9 +13,9 @@ fi
 
 git cat-file -e "${BASE_SHA}^{commit}"
 
-files="$(git diff --name-only "${BASE_SHA}...HEAD")"
+files="$(git -c core.quotePath=false diff --name-only --no-renames "${BASE_SHA}...HEAD")"
 affected=false
-if printf '%s\n' "${files}" | grep -Eq "${pattern}"; then
+if grep -Eq "${pattern}" <<<"${files}"; then
   affected=true
 fi
 

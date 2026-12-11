@@ -3,7 +3,7 @@ set -euo pipefail
 pnpm exec tsdown
 git diff --exit-code -- dist
 set +e
-output="$(node dist/index.js 2>&1)"
+output="$(env -u GITHUB_TOKEN node dist/index.js 2>&1)"
 status="$?"
 set -e
 if [ "${status}" -eq 0 ]; then

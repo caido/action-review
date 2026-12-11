@@ -16,9 +16,9 @@ A draft pull request receives no new reviewer request. Moving it back to ready d
 
 The file is YAML. `groups` is a non-empty list, in stage order. Each group has a non-empty `reviewers` list. Each reviewer has a GitHub `login` and `approve`. `approve` has no default. Logins are usernames, not teams, and each login appears once. Every group includes at least one reviewer with `approve: true`.
 
-The action picks one username per stage. It starts at pull request number minus one, modulo the group length, then skips the author and usernames with `approve` set to false. A stage finishes when that reviewer approves. A later comment does not clear the approval. A changes request or a dismissed review does. The next stage is requested only after that.
+The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author and usernames with `approve` set to false. A stage finishes when that reviewer approves. A later comment does not clear the approval. A changes request or a dismissed review does. The next stage is requested only after that.
 
-The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input.
+The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The workflow file and this configuration both come from the pull request, so an author can change the groups or remove the job.
 
 ```yaml
 groups:
@@ -38,6 +38,8 @@ groups:
 
 The job and the check run are both named `action-review`. Both fail until a code owner approves. The token needs `contents: read`, `pull-requests: write`, and `checks: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
+An edited review does not run the action. Dismissing a review does, so a cleared approval fails the check again.
+
 Pin `caido/action-review` to a commit SHA when you need a fixed build. `@main` tracks the default branch.
 
 ```yaml
@@ -52,6 +54,7 @@ on:
   pull_request_review:
     types:
       - submitted
+      - dismissed
 permissions:
   contents: read
   pull-requests: write
@@ -67,6 +70,8 @@ jobs:
           persist-credentials: false
       - name: Request reviewers
         uses: caido/action-review@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           configuration-path: .github/action-review.yml
 ```

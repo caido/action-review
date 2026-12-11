@@ -14,4 +14,7 @@ export default defineConfig({
   minify: false,
   fixedExtension: false,
   hash: false,
+  deps: {
+    alwaysBundle: ["@actions/core", "yaml"],
+  },
 });

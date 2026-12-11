@@ -10,7 +10,7 @@ A group is an ordered list of GitHub usernames. The action requests one of them 
 
 ## Code owner
 
-A code owner is a username in the last group. The `action-review` check passes when a code owner with `approve: true`, other than the pull request author, has an approved latest review.
+A code owner is a username in the last group. The `action-review` check passes when a code owner with `approve: true`, other than the pull request author, has an approval that no later changes request or dismissal has cleared.
 
 ## Approve
 

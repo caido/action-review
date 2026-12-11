@@ -10,7 +10,7 @@ Install tools with `mise install`, then install packages with `mise run setup`.
 - `mise run lint`
 - `mise run test`
 - `mise run build`
-- `mise run formatting`
+- `mise run formatting` (requires Nix with flakes; `mise install` does not install Nix)
 - `mise run zizmor`
 - `mise run vale`
 - `mise run lychee`

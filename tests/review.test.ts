@@ -363,6 +363,43 @@ groups:
     expect(history.requestCalls).toEqual([[login("ann")]]);
   });
 
+  it("passes the check when a code owner has approved and an earlier stage has no reviewer", async () => {
+    const history = createHistory(createPullRequest({ authorLogin: "ann" }));
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+    });
+    const text = `
+groups:
+  - reviewers:
+      - login: ann
+        approve: true
+  - reviewers:
+      - login: dee
+        approve: true
+`;
+
+    const result = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(result).toEqual({
+      kind: "completed",
+      conclusion: "success",
+      summary: SUCCESS_SUMMARY,
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
+    expect(history.checks.at(-1)).toMatchObject({
+      name: "action-review",
+      conclusion: "success",
+      summary: SUCCESS_SUMMARY,
+    });
+  });
+
   it("fails the named check when the only reviewer is the author", async () => {
     const history = createHistory(createPullRequest({ authorLogin: "ann" }));
     const text = `
