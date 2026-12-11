@@ -23,29 +23,38 @@ function lastGroup(groups: readonly [Group, ...Group[]]): Group {
   return group;
 }
 
-function latestReview(
+function hasApproved(
   reviews: readonly SubmittedReview[],
   login: Login,
-): SubmittedReview | undefined {
-  let latest: SubmittedReview | undefined;
-  let latestIndex = -1;
-  for (let index = 0; index < reviews.length; index += 1) {
-    const review = reviews[index];
-    if (review === undefined || !sameLogin(review.login, login)) continue;
-    if (
-      latest === undefined ||
-      review.submittedAt > latest.submittedAt ||
-      (review.submittedAt === latest.submittedAt && index > latestIndex)
-    ) {
-      latest = review;
-      latestIndex = index;
+): boolean {
+  const matching = reviews.flatMap((review, index) =>
+    sameLogin(review.login, login) ? [{ review, index }] : [],
+  );
+  matching.sort((left, right) => {
+    if (left.review.submittedAt < right.review.submittedAt) return -1;
+    if (left.review.submittedAt > right.review.submittedAt) return 1;
+    return left.index - right.index;
+  });
+  let approved = false;
+  for (const entry of matching) {
+    switch (entry.review.state) {
+      case "APPROVED":
+        approved = true;
+        break;
+      case "CHANGES_REQUESTED":
+      case "DISMISSED":
+        approved = false;
+        break;
+      case "COMMENTED":
+      case "PENDING":
+        break;
+      default: {
+        const unexpected: never = entry.review.state;
+        throw new Error("Unexpected review state.", { cause: unexpected });
+      }
     }
   }
-  return latest;
-}
-
-function isApproved(review: SubmittedReview | undefined): boolean {
-  return review?.state === "APPROVED";
+  return approved;
 }
 
 function reviewerForStage(
@@ -58,7 +67,11 @@ function reviewerForStage(
   const start = (pullRequestNumber - 1) % count;
   for (let offset = 0; offset < count; offset += 1) {
     const reviewer = group.reviewers[(start + offset) % count];
-    if (reviewer !== undefined && !sameLogin(reviewer.login, authorLogin)) {
+    if (
+      reviewer !== undefined &&
+      reviewer.approve &&
+      !sameLogin(reviewer.login, authorLogin)
+    ) {
       return reviewer;
     }
   }
@@ -72,7 +85,7 @@ function isStageFinished(group: Group, pullRequest: PullRequest): boolean {
     pullRequest.authorLogin,
   );
   if (reviewer === undefined || !reviewer.approve) return false;
-  return isApproved(latestReview(pullRequest.reviews, reviewer.login));
+  return hasApproved(pullRequest.reviews, reviewer.login);
 }
 
 function isCodeOwnerApproved(
@@ -83,7 +96,7 @@ function isCodeOwnerApproved(
   return owners.reviewers.some((reviewer) => {
     if (!reviewer.approve) return false;
     if (sameLogin(reviewer.login, pullRequest.authorLogin)) return false;
-    return isApproved(latestReview(pullRequest.reviews, reviewer.login));
+    return hasApproved(pullRequest.reviews, reviewer.login);
   });
 }
 
@@ -115,11 +128,10 @@ function buildReviewerRequests(
         message: `Stage ${index + 1} has no reviewer who is not the pull request author.`,
       };
     }
-    const latest = latestReview(pullRequest.reviews, reviewer.login);
     const alreadyRequested = pullRequest.requestedReviewers.some((login) =>
       sameLogin(login, reviewer.login),
     );
-    if (alreadyRequested || isApproved(latest)) {
+    if (alreadyRequested || hasApproved(pullRequest.reviews, reviewer.login)) {
       return { kind: "request", reviewers: [] };
     }
     return { kind: "request", reviewers: [reviewer.login] };

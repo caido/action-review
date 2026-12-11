@@ -6,13 +6,10 @@ import { getInput, info, setFailed } from "@actions/core";
 
 import { isLogin } from "./domain.js";
 import { createGitHub } from "./github.js";
+import { isRecord } from "./record.js";
 import { reportRun, run } from "./run.js";
 
 export const DEFAULT_CONFIGURATION_PATH = ".github/action-review.yml";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readEnv(name: string): string {
   const value = process.env[name];

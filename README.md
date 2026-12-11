@@ -16,7 +16,7 @@ A draft pull request receives no new reviewer request. Moving it back to ready d
 
 The file is YAML. `groups` is a non-empty list, in stage order. Each group has a non-empty `reviewers` list. Each reviewer has a GitHub `login` and `approve`. `approve` has no default. Logins are usernames, not teams, and each login appears once. Every group includes at least one reviewer with `approve: true`.
 
-The action picks one username per stage. It starts at pull request number minus one, modulo the group length, then skips the pull request author. A stage finishes when that requested reviewer has `approve: true` and their latest review is approved. The next stage is requested only after that.
+The action picks one username per stage. It starts at pull request number minus one, modulo the group length, then skips the author and usernames with `approve` set to false. A stage finishes when that reviewer approves. A later comment does not clear the approval. A changes request or a dismissed review does. The next stage is requested only after that.
 
 The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input.
 

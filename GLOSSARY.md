@@ -14,4 +14,4 @@ A code owner is a username in the last group. The `action-review` check passes w
 
 ## Approve
 
-`approve` is a required boolean on each username. A stage finishes when the requested reviewer has `approve: true` and their latest review is approved.
+`approve` is a required boolean on each username. The action requests a username with `approve` set to true. That username's approval finishes the stage. A later comment does not clear it.

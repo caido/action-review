@@ -1,6 +1,14 @@
 import { parse } from "yaml";
 
-import { type Config, type Group, type Reviewer, isLogin } from "./domain.js";
+import {
+  type Config,
+  type Group,
+  type Login,
+  type Reviewer,
+  isLogin,
+  sameLogin,
+} from "./domain.js";
+import { isRecord } from "./record.js";
 
 export type ParseResult =
   | {
@@ -11,10 +19,6 @@ export type ParseResult =
       readonly kind: "error";
       readonly message: string;
     };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function unexpectedKey(
   value: Record<string, unknown>,
@@ -64,13 +68,12 @@ function parseGroup(value: unknown, path: string): Group | ParseResult {
     if ("kind" in parsed) return parsed;
     reviewers.push(parsed);
   }
-  const seen = new Set<string>();
+  const seen: Login[] = [];
   for (const reviewer of reviewers) {
-    const key = reviewer.login.toLowerCase();
-    if (seen.has(key)) {
+    if (seen.some((login) => sameLogin(login, reviewer.login))) {
       return error(`${path} lists ${reviewer.login} more than once.`);
     }
-    seen.add(key);
+    seen.push(reviewer.login);
   }
   if (!reviewers.some((reviewer) => reviewer.approve)) {
     return error(`${path} needs a reviewer with approve set to true.`);
@@ -101,16 +104,15 @@ export function parseConfig(text: string): ParseResult {
     return error("groups must be a non-empty list of stages.");
   }
   const groups: Group[] = [];
-  const seen = new Set<string>();
+  const seen: Login[] = [];
   for (let index = 0; index < document.groups.length; index += 1) {
     const parsed = parseGroup(document.groups[index], `groups[${index}]`);
     if (!isGroup(parsed)) return parsed;
     for (const reviewer of parsed.reviewers) {
-      const key = reviewer.login.toLowerCase();
-      if (seen.has(key)) {
+      if (seen.some((login) => sameLogin(login, reviewer.login))) {
         return error(`${reviewer.login} appears in more than one group.`);
       }
-      seen.add(key);
+      seen.push(reviewer.login);
     }
     groups.push(parsed);
   }

@@ -26,12 +26,14 @@ const CHECK_NAME = "action-review";
 const FAILURE_SUMMARY = "No code owner has approved.";
 const SUCCESS_SUMMARY = "A code owner has approved.";
 
+// src/record.ts
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 // src/github.ts
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
-function isRecord$2(value) {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function joinUrl(apiUrl, path) {
 	const base = apiUrl.endsWith("/") ? apiUrl : `${apiUrl}/`;
 	const relative = path.startsWith("/") ? path.slice(1) : path;
@@ -45,9 +47,9 @@ function readReviews(value) {
 	if (!Array.isArray(value)) throw new Error("The reviews response was not a list.");
 	const reviews = [];
 	for (const entry of value) {
-		if (!isRecord$2(entry)) throw new Error("A review was not an object.");
+		if (!isRecord(entry)) throw new Error("A review was not an object.");
 		if (entry.user === null) continue;
-		if (!isRecord$2(entry.user)) throw new Error("A review user was not an object.");
+		if (!isRecord(entry.user)) throw new Error("A review user was not an object.");
 		const state = entry.state;
 		const submittedAt = entry.submitted_at;
 		if (typeof state !== "string" || !isReviewState(state)) continue;
@@ -61,16 +63,16 @@ function readReviews(value) {
 	return reviews;
 }
 function readPullRequest(value, reviews) {
-	if (!isRecord$2(value)) throw new Error("The pull request response was not an object.");
+	if (!isRecord(value)) throw new Error("The pull request response was not an object.");
 	const number = value.number;
 	if (typeof number !== "number" || !Number.isInteger(number) || number < 1) throw new Error("The pull request number is missing.");
 	if (typeof value.draft !== "boolean") throw new Error("The pull request draft flag is missing.");
-	if (!isRecord$2(value.user)) throw new Error("The pull request author is missing.");
-	if (!isRecord$2(value.head) || typeof value.head.sha !== "string") throw new Error("The pull request head SHA is missing.");
+	if (!isRecord(value.user)) throw new Error("The pull request author is missing.");
+	if (!isRecord(value.head) || typeof value.head.sha !== "string") throw new Error("The pull request head SHA is missing.");
 	if (value.head.sha.length === 0) throw new Error("The pull request head SHA is missing.");
 	if (!Array.isArray(value.requested_reviewers)) throw new Error("The requested reviewers list is missing.");
 	const requestedReviewers = value.requested_reviewers.map((reviewer) => {
-		if (!isRecord$2(reviewer)) throw new Error("A requested reviewer was not an object.");
+		if (!isRecord(reviewer)) throw new Error("A requested reviewer was not an object.");
 		return readLogin(reviewer.login, "A requested reviewer");
 	});
 	return {
@@ -148,9 +150,6 @@ function createGitHub(input) {
 }
 
 // src/config.ts
-function isRecord$1(value) {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function unexpectedKey(value, allowed) {
 	return Object.keys(value).find((key) => !allowed.includes(key));
 }
@@ -161,7 +160,7 @@ function error(message) {
 	};
 }
 function parseReviewer(value, path) {
-	if (!isRecord$1(value)) return error(`${path} must be an object with login and approve.`);
+	if (!isRecord(value)) return error(`${path} must be an object with login and approve.`);
 	const extra = unexpectedKey(value, ["login", "approve"]);
 	if (extra !== void 0) return error(`${path} has unknown field ${extra}.`);
 	if (typeof value.login !== "string" || !isLogin(value.login)) return error(`${path}.login must be a GitHub username, not a team.`);
@@ -172,7 +171,7 @@ function parseReviewer(value, path) {
 	};
 }
 function parseGroup(value, path) {
-	if (!isRecord$1(value)) return error(`${path} must be an object with reviewers.`);
+	if (!isRecord(value)) return error(`${path} must be an object with reviewers.`);
 	const extra = unexpectedKey(value, ["reviewers"]);
 	if (extra !== void 0) return error(`${path} has unknown field ${extra}.`);
 	if (!Array.isArray(value.reviewers) || value.reviewers.length === 0) return error(`${path}.reviewers must be a non-empty list.`);
@@ -182,11 +181,10 @@ function parseGroup(value, path) {
 		if ("kind" in parsed) return parsed;
 		reviewers.push(parsed);
 	}
-	const seen = /* @__PURE__ */ new Set();
+	const seen = [];
 	for (const reviewer of reviewers) {
-		const key = reviewer.login.toLowerCase();
-		if (seen.has(key)) return error(`${path} lists ${reviewer.login} more than once.`);
-		seen.add(key);
+		if (seen.some((login) => sameLogin(login, reviewer.login))) return error(`${path} lists ${reviewer.login} more than once.`);
+		seen.push(reviewer.login);
 	}
 	if (!reviewers.some((reviewer) => reviewer.approve)) return error(`${path} needs a reviewer with approve set to true.`);
 	return { reviewers };
@@ -201,19 +199,18 @@ function parseConfig(text) {
 	} catch (caught) {
 		return error(`The configuration is not valid YAML. ${caught instanceof Error ? caught.message : "invalid YAML"}`);
 	}
-	if (!isRecord$1(document)) return error("The configuration must be a YAML object.");
+	if (!isRecord(document)) return error("The configuration must be a YAML object.");
 	const extra = unexpectedKey(document, ["groups"]);
 	if (extra !== void 0) return error(`The configuration has unknown field ${extra}.`);
 	if (!Array.isArray(document.groups) || document.groups.length === 0) return error("groups must be a non-empty list of stages.");
 	const groups = [];
-	const seen = /* @__PURE__ */ new Set();
+	const seen = [];
 	for (let index = 0; index < document.groups.length; index += 1) {
 		const parsed = parseGroup(document.groups[index], `groups[${index}]`);
 		if (!isGroup(parsed)) return parsed;
 		for (const reviewer of parsed.reviewers) {
-			const key = reviewer.login.toLowerCase();
-			if (seen.has(key)) return error(`${reviewer.login} appears in more than one group.`);
-			seen.add(key);
+			if (seen.some((login) => sameLogin(login, reviewer.login))) return error(`${reviewer.login} appears in more than one group.`);
+			seen.push(reviewer.login);
 		}
 		groups.push(parsed);
 	}
@@ -231,21 +228,33 @@ function lastGroup(groups) {
 	if (group === void 0) throw new Error("The configuration has no groups.");
 	return group;
 }
-function latestReview(reviews, login) {
-	let latest;
-	let latestIndex = -1;
-	for (let index = 0; index < reviews.length; index += 1) {
-		const review = reviews[index];
-		if (review === void 0 || !sameLogin(review.login, login)) continue;
-		if (latest === void 0 || review.submittedAt > latest.submittedAt || review.submittedAt === latest.submittedAt && index > latestIndex) {
-			latest = review;
-			latestIndex = index;
+function hasApproved(reviews, login) {
+	const matching = reviews.flatMap((review, index) => sameLogin(review.login, login) ? [{
+		review,
+		index
+	}] : []);
+	matching.sort((left, right) => {
+		if (left.review.submittedAt < right.review.submittedAt) return -1;
+		if (left.review.submittedAt > right.review.submittedAt) return 1;
+		return left.index - right.index;
+	});
+	let approved = false;
+	for (const entry of matching) switch (entry.review.state) {
+		case "APPROVED":
+			approved = true;
+			break;
+		case "CHANGES_REQUESTED":
+		case "DISMISSED":
+			approved = false;
+			break;
+		case "COMMENTED":
+		case "PENDING": break;
+		default: {
+			const unexpected = entry.review.state;
+			throw new Error("Unexpected review state.", { cause: unexpected });
 		}
 	}
-	return latest;
-}
-function isApproved(review) {
-	return review?.state === "APPROVED";
+	return approved;
 }
 function reviewerForStage(group, pullRequestNumber, authorLogin) {
 	const count = group.reviewers.length;
@@ -253,19 +262,19 @@ function reviewerForStage(group, pullRequestNumber, authorLogin) {
 	const start = (pullRequestNumber - 1) % count;
 	for (let offset = 0; offset < count; offset += 1) {
 		const reviewer = group.reviewers[(start + offset) % count];
-		if (reviewer !== void 0 && !sameLogin(reviewer.login, authorLogin)) return reviewer;
+		if (reviewer !== void 0 && reviewer.approve && !sameLogin(reviewer.login, authorLogin)) return reviewer;
 	}
 }
 function isStageFinished(group, pullRequest) {
 	const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
 	if (reviewer === void 0 || !reviewer.approve) return false;
-	return isApproved(latestReview(pullRequest.reviews, reviewer.login));
+	return hasApproved(pullRequest.reviews, reviewer.login);
 }
 function isCodeOwnerApproved(config, pullRequest) {
 	return lastGroup(config.groups).reviewers.some((reviewer) => {
 		if (!reviewer.approve) return false;
 		if (sameLogin(reviewer.login, pullRequest.authorLogin)) return false;
-		return isApproved(latestReview(pullRequest.reviews, reviewer.login));
+		return hasApproved(pullRequest.reviews, reviewer.login);
 	});
 }
 function buildReviewerRequests(config, pullRequest) {
@@ -283,8 +292,7 @@ function buildReviewerRequests(config, pullRequest) {
 			kind: "error",
 			message: `Stage ${index + 1} has no reviewer who is not the pull request author.`
 		};
-		const latest = latestReview(pullRequest.reviews, reviewer.login);
-		if (pullRequest.requestedReviewers.some((login) => sameLogin(login, reviewer.login)) || isApproved(latest)) return {
+		if (pullRequest.requestedReviewers.some((login) => sameLogin(login, reviewer.login)) || hasApproved(pullRequest.reviews, reviewer.login)) return {
 			kind: "request",
 			reviewers: []
 		};
@@ -358,9 +366,6 @@ function reportRun(result, report) {
 
 // src/main.ts
 const DEFAULT_CONFIGURATION_PATH = ".github/action-review.yml";
-function isRecord(value) {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function readEnv(name) {
 	const value = process.env[name];
 	if (value === void 0 || value.length === 0) throw new Error(`Missing ${name}.`);

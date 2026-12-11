@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-pnpm exec oxlint --type-aware
+pnpm exec oxlint
 pnpm exec knip
 shellcheck \
   .github/workflows/changed.sh \

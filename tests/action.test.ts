@@ -4,10 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import { DEFAULT_CONFIGURATION_PATH } from "../src/main.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "../src/record.js";
 
 describe("action manifest", () => {
   it("reads .github/action-review.yml with the workflow token on node24", () => {

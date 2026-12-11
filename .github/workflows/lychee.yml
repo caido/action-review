@@ -13,22 +13,9 @@ concurrency:
 jobs:
   changes:
     name: Changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      affected: ${{ steps.filter.outputs.affected }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Detect changes
-        id: filter
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: .github/workflows/changed.sh affected '^(\.lychee\.toml$|README\.md$|AGENTS\.md$|GLOSSARY\.md$|\.agents/skills/playbook-verify-action-review/.*\.md$)'
+    uses: $/.github/workflows/changes.yml
+    with:
+      pattern: '^(\.lychee\.toml$|README\.md$|AGENTS\.md$|GLOSSARY\.md$|\.agents/skills/playbook-verify-action-review/.*\.md$|\.github/workflows/changes\.yml$|\.github/workflows/changed\.sh$|\.github/workflows/node-check\.yml$|\.github/workflows/lychee\.yml$|\.mise/tasks/lychee$|\.mise/config\.toml$|\.mise/mise\.lock$)'
 
   lychee:
     name: Lychee

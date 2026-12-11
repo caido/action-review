@@ -254,7 +254,7 @@ describe("staged reviewer requests", () => {
     expect(history.requestCalls).toEqual([[login("bob")]]);
   });
 
-  it("does not advance when the requested reviewer has approve off", async () => {
+  it("requests a reviewer with approve on, skipping approve off", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
     const text = `
 groups:
@@ -274,23 +274,43 @@ groups:
       github: history.github,
     });
     history.addReview({
-      login: login("sam"),
+      login: login("jo"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
     });
-    history.setRequested([]);
     const result = await run({
       configurationText: text,
       pullRequest: history.pullRequest(),
       github: history.github,
     });
 
-    expect(history.requestCalls).toEqual([[login("sam")]]);
+    expect(history.requestCalls).toEqual([[login("jo")], [login("dee")]]);
     expect(result).toMatchObject({
       conclusion: "failure",
-      summary: FAILURE_SUMMARY,
-      requested: [],
+      requested: [login("dee")],
     });
+  });
+
+  it("keeps an approval when a later review is only a comment", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+    history.addReview({
+      login: login("ann"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+    });
+    history.addReview({
+      login: login("ann"),
+      state: "COMMENTED",
+      submittedAt: "2026-12-02T00:00:00Z",
+    });
+
+    const result = await requestCurrentStage(history);
+
+    expect(result).toMatchObject({
+      conclusion: "failure",
+      requested: [login("dee")],
+    });
+    expect(history.requestCalls).toEqual([[login("dee")]]);
   });
 
   it("keeps the current stage when the latest review is not an approval", async () => {

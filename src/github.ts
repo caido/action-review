@@ -7,13 +7,10 @@ import {
   isLogin,
   isReviewState,
 } from "./domain.js";
+import { isRecord } from "./record.js";
 
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function joinUrl(apiUrl: string, path: string): string {
   const base = apiUrl.endsWith("/") ? apiUrl : `${apiUrl}/`;

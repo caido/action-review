@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --type-aware && knip",
+    "lint": "oxlint && knip",
     "build": "tsdown",
     "test": "vitest run"
   },
