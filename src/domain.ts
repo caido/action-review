@@ -12,10 +12,10 @@ export function sameLogin(left: Login, right: Login): boolean {
 
 export type Reviewer = {
   readonly login: Login;
-  readonly approve: boolean;
 };
 
 export type Group = {
+  readonly priority: number;
   readonly reviewers: readonly Reviewer[];
 };
 

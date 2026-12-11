@@ -1,6 +1,6 @@
 # Request the next stage
 
-After the requested reviewer with `approve: true` approves, the action requests one username from the next group.
+After the requested reviewer approves, the action requests one username from the next group.
 
 ## Sub-features
 

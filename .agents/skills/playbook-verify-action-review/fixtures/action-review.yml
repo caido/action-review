@@ -1,11 +1,9 @@
 groups:
-  - reviewers:
+  - priority: 1
+    reviewers:
       - login: ann
-        approve: true
       - login: bob
-        approve: true
-  - reviewers:
+  - priority: 2
+    reviewers:
       - login: dee
-        approve: true
       - login: eve
-        approve: true

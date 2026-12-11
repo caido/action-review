@@ -33,29 +33,34 @@ function error(message: string): ParseResult {
 
 function parseReviewer(value: unknown, path: string): Reviewer | ParseResult {
   if (!isRecord(value)) {
-    return error(`${path} must be an object with login and approve.`);
+    return error(`${path} must be an object with login.`);
   }
-  const extra = unexpectedKey(value, ["login", "approve"]);
+  const extra = unexpectedKey(value, ["login"]);
   if (extra !== undefined) {
     return error(`${path} has unknown field ${extra}.`);
   }
   if (typeof value.login !== "string" || !isLogin(value.login)) {
     return error(`${path}.login must be a GitHub username, not a team.`);
   }
-  if (typeof value.approve !== "boolean") {
-    return error(`${path}.approve must be true or false.`);
-  }
-  return { login: value.login, approve: value.approve };
+  return { login: value.login };
 }
 
 function parseGroup(value: unknown, path: string): Group | ParseResult {
   if (!isRecord(value)) {
-    return error(`${path} must be an object with reviewers.`);
+    return error(`${path} must be an object with priority and reviewers.`);
   }
-  const extra = unexpectedKey(value, ["reviewers"]);
+  const extra = unexpectedKey(value, ["priority", "reviewers"]);
   if (extra !== undefined) {
     return error(`${path} has unknown field ${extra}.`);
   }
+  if (
+    typeof value.priority !== "number" ||
+    !Number.isInteger(value.priority) ||
+    value.priority < 1
+  ) {
+    return error(`${path}.priority must be a positive integer.`);
+  }
+  const priority = value.priority;
   if (!Array.isArray(value.reviewers) || value.reviewers.length === 0) {
     return error(`${path}.reviewers must be a non-empty list.`);
   }
@@ -75,10 +80,7 @@ function parseGroup(value: unknown, path: string): Group | ParseResult {
     }
     seen.push(reviewer.login);
   }
-  if (!reviewers.some((reviewer) => reviewer.approve)) {
-    return error(`${path} needs a reviewer with approve set to true.`);
-  }
-  return { reviewers };
+  return { priority, reviewers };
 }
 
 function isGroup(value: Group | ParseResult): value is Group {
@@ -116,6 +118,16 @@ export function parseConfig(text: string): ParseResult {
     }
     groups.push(parsed);
   }
+  const priorities: number[] = [];
+  for (const group of groups) {
+    if (priorities.includes(group.priority)) {
+      return error(
+        `priority ${group.priority} is used by more than one group.`,
+      );
+    }
+    priorities.push(group.priority);
+  }
+  groups.sort((left, right) => left.priority - right.priority);
   const [first, ...rest] = groups;
   if (first === undefined) {
     return error("groups must be a non-empty list of stages.");

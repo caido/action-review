@@ -10,23 +10,20 @@ import {
   type SubmittedReview,
   isLogin,
   sameLogin,
-} from "../src/domain.js";
-import { reportRun, run } from "../src/run.js";
+} from "./domain.js";
+import { reportRun, run } from "./run.js";
 
 const configurationText = `
 groups:
-  - reviewers:
+  - priority: 1
+    reviewers:
       - login: ann
-        approve: true
       - login: bob
-        approve: true
       - login: cie
-        approve: true
-  - reviewers:
+  - priority: 2
+    reviewers:
       - login: dee
-        approve: true
       - login: eve
-        approve: true
 `;
 
 function login(value: string): Login {
@@ -254,41 +251,36 @@ describe("staged reviewer requests", () => {
     expect(history.requestCalls).toEqual([[login("bob")]]);
   });
 
-  it("requests a reviewer with approve on, skipping approve off", async () => {
+  it("requests the lower priority group first when it is listed later", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
     const text = `
 groups:
-  - reviewers:
-      - login: sam
-        approve: false
-      - login: jo
-        approve: true
-  - reviewers:
+  - priority: 2
+    reviewers:
       - login: dee
-        approve: true
+  - priority: 1
+    reviewers:
+      - login: ann
 `;
 
-    await run({
+    const first = await run({
       configurationText: text,
       pullRequest: history.pullRequest(),
       github: history.github,
     });
     history.addReview({
-      login: login("jo"),
+      login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
     });
-    const result = await run({
+    const second = await run({
       configurationText: text,
       pullRequest: history.pullRequest(),
       github: history.github,
     });
 
-    expect(history.requestCalls).toEqual([[login("jo")], [login("dee")]]);
-    expect(result).toMatchObject({
-      conclusion: "failure",
-      requested: [login("dee")],
-    });
+    expect(first).toMatchObject({ requested: [login("ann")] });
+    expect(second).toMatchObject({ requested: [login("dee")] });
   });
 
   it("keeps an approval when a later review is only a comment", async () => {
@@ -372,12 +364,12 @@ groups:
     });
     const text = `
 groups:
-  - reviewers:
+  - priority: 1
+    reviewers:
       - login: ann
-        approve: true
-  - reviewers:
+  - priority: 2
+    reviewers:
       - login: dee
-        approve: true
 `;
 
     const result = await run({
@@ -404,9 +396,9 @@ groups:
     const history = createHistory(createPullRequest({ authorLogin: "ann" }));
     const text = `
 groups:
-  - reviewers:
+  - priority: 1
+    reviewers:
       - login: ann
-        approve: true
 `;
 
     const result = await run({
@@ -426,7 +418,7 @@ groups:
     });
   });
 
-  it("rejects a team slug and a group that cannot approve", async () => {
+  it("rejects a team slug, an approve field, and a repeated priority", async () => {
     const history = createHistory(createPullRequest());
     const calls: string[] = [];
     const github: GitHub = {
@@ -441,19 +433,33 @@ groups:
     const team = await run({
       configurationText: `
 groups:
-  - reviewers:
+  - priority: 1
+    reviewers:
       - login: acme/eng
+`,
+      pullRequest: history.pullRequest(),
+      github,
+    });
+    const approve = await run({
+      configurationText: `
+groups:
+  - priority: 1
+    reviewers:
+      - login: sam
         approve: true
 `,
       pullRequest: history.pullRequest(),
       github,
     });
-    const stuck = await run({
+    const repeated = await run({
       configurationText: `
 groups:
-  - reviewers:
-      - login: sam
-        approve: false
+  - priority: 1
+    reviewers:
+      - login: ann
+  - priority: 1
+    reviewers:
+      - login: dee
 `,
       pullRequest: history.pullRequest(),
       github,
@@ -463,9 +469,15 @@ groups:
       kind: "error",
       message: expect.stringContaining("GitHub username, not a team"),
     });
-    expect(stuck).toMatchObject({
+    expect(approve).toMatchObject({
       kind: "error",
-      message: expect.stringContaining("approve set to true"),
+      message: expect.stringContaining("unknown field approve"),
+    });
+    expect(repeated).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining(
+        "priority 1 is used by more than one group",
+      ),
     });
     expect(calls).toEqual([]);
   });
@@ -474,9 +486,9 @@ groups:
     const history = createHistory(createPullRequest({ number: 1 }));
     const text = `
 groups:
-  - reviewers:
+  - priority: 1
+    reviewers:
       - login: dee
-        approve: true
 `;
 
     const waiting = await run({

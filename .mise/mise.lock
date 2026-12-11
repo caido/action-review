@@ -176,6 +176,21 @@ checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.zip"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/279056944"
 
+[[tools."toolshed:check-exact-versions"]]
+version = "1.0.0"
+backend = "toolshed"
+specifiers = ["1.0.0"]
+
+[[tools."toolshed:check-lockfiles"]]
+version = "1.0.1"
+backend = "toolshed"
+specifiers = ["1.0.1"]
+
+[[tools."toolshed:check-minimum-release-age"]]
+version = "1.1.0"
+backend = "toolshed"
+specifiers = ["1.1.0"]
+
 [[tools.vale]]
 version = "3.29.0"
 backend = "aqua:vale-cli/vale"

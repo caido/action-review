@@ -15,6 +15,6 @@ export default defineConfig({
   fixedExtension: false,
   hash: false,
   deps: {
-    alwaysBundle: ["@actions/core", "yaml"],
+    alwaysBundle: ["@actions/core", "@actions/github", "yaml"],
   },
 });

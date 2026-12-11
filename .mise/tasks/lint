@@ -3,8 +3,8 @@ set -euo pipefail
 pnpm exec oxlint
 pnpm exec knip
 shellcheck \
-  .github/workflows/branch-name.sh \
-  .github/workflows/changed.sh \
+  scripts/branch-name.sh \
+  scripts/changed.sh \
   .agents/skills/playbook-verify-action-review/scripts/*.sh \
   .mise/tasks/setup \
   .mise/tasks/typecheck \
@@ -14,4 +14,7 @@ shellcheck \
   .mise/tasks/formatting \
   .mise/tasks/zizmor \
   .mise/tasks/vale \
-  .mise/tasks/lychee
+  .mise/tasks/lychee \
+  .mise/tasks/exact-versions \
+  .mise/tasks/lockfiles \
+  .mise/tasks/minimum-release-age

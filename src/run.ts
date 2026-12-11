@@ -67,11 +67,7 @@ function reviewerForStage(
   const start = (pullRequestNumber - 1) % count;
   for (let offset = 0; offset < count; offset += 1) {
     const reviewer = group.reviewers[(start + offset) % count];
-    if (
-      reviewer !== undefined &&
-      reviewer.approve &&
-      !sameLogin(reviewer.login, authorLogin)
-    ) {
+    if (reviewer !== undefined && !sameLogin(reviewer.login, authorLogin)) {
       return reviewer;
     }
   }
@@ -84,7 +80,7 @@ function isStageFinished(group: Group, pullRequest: PullRequest): boolean {
     pullRequest.number,
     pullRequest.authorLogin,
   );
-  if (reviewer === undefined || !reviewer.approve) return false;
+  if (reviewer === undefined) return false;
   return hasApproved(pullRequest.reviews, reviewer.login);
 }
 
@@ -94,7 +90,6 @@ function isCodeOwnerApproved(
 ): boolean {
   const owners = lastGroup(config.groups);
   return owners.reviewers.some((reviewer) => {
-    if (!reviewer.approve) return false;
     if (sameLogin(reviewer.login, pullRequest.authorLogin)) return false;
     return hasApproved(pullRequest.reviews, reviewer.login);
   });

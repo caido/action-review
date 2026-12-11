@@ -1,3 +1,5 @@
+import { getOctokit } from "@actions/github";
+
 import {
   type CheckPublication,
   type GitHub,
@@ -11,12 +13,6 @@ import { isRecord } from "./record.js";
 
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
-
-function joinUrl(apiUrl: string, path: string): string {
-  const base = apiUrl.endsWith("/") ? apiUrl : `${apiUrl}/`;
-  const relative = path.startsWith("/") ? path.slice(1) : path;
-  return new URL(relative, base).href;
-}
 
 function readLogin(value: unknown, label: string): Login {
   if (typeof value !== "string" || !isLogin(value)) {
@@ -93,6 +89,20 @@ function readPullRequest(
   };
 }
 
+function statusOf(caught: unknown): number | undefined {
+  if (!isRecord(caught) || typeof caught.status !== "number") return undefined;
+  return caught.status;
+}
+
+function explain(caught: unknown, method: string, path: string): Error {
+  const status = statusOf(caught);
+  const message =
+    status === undefined
+      ? `GitHub request failed for ${method} ${path}.`
+      : `GitHub responded ${status} for ${method} ${path}.`;
+  return new Error(message, { cause: caught });
+}
+
 export function createGitHub(input: {
   readonly apiUrl: string;
   readonly token: string;
@@ -103,59 +113,62 @@ export function createGitHub(input: {
 }): GitHub & {
   getPullRequest(): Promise<PullRequest>;
 } {
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const root = `repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
-
-  async function request(method: "GET" | "POST", path: string, body?: unknown) {
-    const headers = new Headers({
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${input.token}`,
-      "User-Agent": "caido-action-review",
-      "X-GitHub-Api-Version": "2022-11-28",
-    });
-    let payload: string | undefined;
-    if (body !== undefined) {
-      headers.set("Content-Type", "application/json");
-      payload = JSON.stringify(body);
-    }
-    const response = await fetchImpl(
-      joinUrl(input.apiUrl, path),
-      payload === undefined
-        ? { method, headers }
-        : { method, headers, body: payload },
-    );
-    const text = await response.text();
-    if (!response.ok) {
-      throw new Error(
-        `GitHub responded ${response.status} for ${method} ${path}.`,
-      );
-    }
-    if (text.length === 0) return undefined;
-    try {
-      const value: unknown = JSON.parse(text);
-      return value;
-    } catch {
-      throw new Error(`GitHub returned invalid JSON for ${method} ${path}.`);
-    }
-  }
+  const octokit = getOctokit(
+    input.token,
+    input.fetchImpl === undefined
+      ? { baseUrl: input.apiUrl }
+      : { baseUrl: input.apiUrl, request: { fetch: input.fetchImpl } },
+  );
+  const owner = input.owner;
+  const repo = input.repo;
+  const pullNumber = input.number;
 
   async function getReviews(): Promise<SubmittedReview[]> {
     const reviews: SubmittedReview[] = [];
     for (let page = 1; page <= MAX_REVIEW_PAGES; page += 1) {
-      const path = `${root}/pulls/${input.number}/reviews?per_page=${PAGE_SIZE}&page=${page}`;
-      const body = await request("GET", path);
-      if (!Array.isArray(body)) {
+      let data: unknown;
+      try {
+        const response = await octokit.rest.pulls.listReviews({
+          owner,
+          repo,
+          pull_number: pullNumber,
+          per_page: PAGE_SIZE,
+          page,
+        });
+        data = response.data;
+      } catch (caught: unknown) {
+        throw explain(
+          caught,
+          "GET",
+          `repos/${owner}/${repo}/pulls/${pullNumber}/reviews`,
+        );
+      }
+      if (!Array.isArray(data)) {
         throw new Error("The reviews response was not a list.");
       }
-      reviews.push(...readReviews(body));
-      if (body.length < PAGE_SIZE) return reviews;
+      reviews.push(...readReviews(data));
+      if (data.length < PAGE_SIZE) return reviews;
     }
     throw new Error("The pull request has too many reviews to read.");
   }
 
   return {
     async getPullRequest() {
-      const body = await request("GET", `${root}/pulls/${input.number}`);
+      let body: unknown;
+      try {
+        const response = await octokit.rest.pulls.get({
+          owner,
+          repo,
+          pull_number: pullNumber,
+        });
+        body = response.data;
+      } catch (caught: unknown) {
+        throw explain(
+          caught,
+          "GET",
+          `repos/${owner}/${repo}/pulls/${pullNumber}`,
+        );
+      }
       const reviews = await getReviews();
       return readPullRequest(body, reviews);
     },
@@ -163,23 +176,38 @@ export function createGitHub(input: {
       if (query.reviewers.length === 0) {
         throw new Error("requestReviewers requires a username.");
       }
-      await request(
-        "POST",
-        `${root}/pulls/${input.number}/requested_reviewers`,
-        { reviewers: query.reviewers },
-      );
+      try {
+        await octokit.rest.pulls.requestReviewers({
+          owner,
+          repo,
+          pull_number: pullNumber,
+          reviewers: [...query.reviewers],
+        });
+      } catch (caught: unknown) {
+        throw explain(
+          caught,
+          "POST",
+          `repos/${owner}/${repo}/pulls/${pullNumber}/requested_reviewers`,
+        );
+      }
     },
     async publishCheck(check: CheckPublication) {
-      await request("POST", `${root}/check-runs`, {
-        name: check.name,
-        head_sha: check.headSha,
-        status: "completed",
-        conclusion: check.conclusion,
-        output: {
-          title: check.title,
-          summary: check.summary,
-        },
-      });
+      try {
+        await octokit.rest.checks.create({
+          owner,
+          repo,
+          name: check.name,
+          head_sha: check.headSha,
+          status: "completed",
+          conclusion: check.conclusion,
+          output: {
+            title: check.title,
+            summary: check.summary,
+          },
+        });
+      } catch (caught: unknown) {
+        throw explain(caught, "POST", `repos/${owner}/${repo}/check-runs`);
+      }
     },
   };
 }

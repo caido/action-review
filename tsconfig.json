@@ -16,7 +16,6 @@
   },
   "include": [
     "src/**/*.ts",
-    "tests/**/*.ts",
     "vitest.config.ts",
     "tsdown.config.ts",
     ".agents/skills/playbook-verify-action-review/scripts/**/*.ts"

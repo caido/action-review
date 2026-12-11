@@ -1,3 +1,6 @@
+[plugins]
+toolshed = "https://github.com/caido/mise-toolshed#fbf45ec304225525fe8930c475fb9704149b5e34"
+
 [settings]
 locked = true
 minimum_release_age = "7d"
@@ -9,3 +12,6 @@ zizmor = "1.33.1"
 vale = "3.29.0"
 lychee = "0.24.2"
 shellcheck = "0.11.0"
+"toolshed:check-exact-versions" = "1.0.0"
+"toolshed:check-lockfiles" = "1.0.1"
+"toolshed:check-minimum-release-age" = "1.1.0"

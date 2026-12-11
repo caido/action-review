@@ -1,6 +1,6 @@
 # Pass the code owner check
 
-The `action-review` check fails until a code owner with `approve: true` approves. The action publishes that check and exits non-zero until then.
+The `action-review` check fails until a code owner approves. The action publishes that check and exits non-zero until then.
 
 ## Sub-features
 

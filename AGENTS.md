@@ -14,6 +14,9 @@ Install tools with `mise install`, then install packages with `mise run setup`.
 - `mise run zizmor`
 - `mise run vale`
 - `mise run lychee`
+- `mise run exact-versions`
+- `mise run lockfiles`
+- `mise run minimum-release-age`
 
 ## Verification
 

@@ -2,9 +2,9 @@ import { createServer, type Server } from "node:http";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { FAILURE_SUMMARY } from "../src/domain.js";
-import { createGitHub } from "../src/github.js";
-import { run } from "../src/run.js";
+import { FAILURE_SUMMARY } from "./domain.js";
+import { createGitHub } from "./github.js";
+import { run } from "./run.js";
 
 type Hit = {
   readonly method: string;
@@ -47,6 +47,7 @@ function listen(): Promise<{ url: string; hits: Hit[] }> {
         body,
         authorization: request.headers.authorization,
       });
+      response.setHeader("content-type", "application/json");
       const pull = "/repos/acme/widgets/pulls/1";
       if (request.method === "GET" && url.pathname === pull) {
         response.end(
@@ -110,14 +111,13 @@ describe("GitHub username reviewer requests", () => {
     const result = await run({
       configurationText: `
 groups:
-  - reviewers:
+  - priority: 1
+    reviewers:
       - login: ann
-        approve: true
       - login: bob
-        approve: true
-  - reviewers:
+  - priority: 2
+    reviewers:
       - login: dee
-        approve: true
 `,
       pullRequest,
       github,
@@ -136,7 +136,7 @@ groups:
       requested: ["ann"],
     });
     expect(request).toMatchObject({
-      authorization: "Bearer workflow-token",
+      authorization: "token workflow-token",
       body: { reviewers: ["ann"] },
     });
     expect(request?.body).not.toHaveProperty("team_reviewers");
@@ -169,6 +169,7 @@ groups:
         body: undefined,
         authorization: request.headers.authorization,
       });
+      response.setHeader("content-type", "application/json");
       const pull = "/repos/acme/widgets/pulls/1";
       if (request.method === "GET" && url.pathname === pull) {
         response.end(
