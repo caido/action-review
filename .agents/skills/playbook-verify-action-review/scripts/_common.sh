@@ -177,6 +177,7 @@ get_group_pids() {
   local pid
   local group
   local stat
+  local rest
   while IFS= read -r line || [ -n "$line" ]; do
     line="$(trim "$line")"
     [ -n "$line" ] || continue

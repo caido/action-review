@@ -18,7 +18,7 @@ The file is YAML. `groups` is a non-empty list, in stage order. Each group has a
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author and usernames with `approve` set to false. A stage finishes when that reviewer approves. A later comment does not clear the approval. A changes request or a dismissed review does. The next stage is requested only after that.
 
-The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The workflow file and this configuration both come from the pull request, so an author can change the groups or remove the job.
+The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The workflow file and this configuration both come from the pull request, so an author can change the groups or replace the job.
 
 ```yaml
 groups:

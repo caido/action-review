@@ -49,7 +49,8 @@ if [ -f "$state" ]; then
   if parse_state_file "$state"; then
     old_status=0
     get_run_status "$verify_run_pid" "$verify_run_lstart" "$verify_run_exe" || old_status=$?
-    if [ "$old_status" -ne 2 ] || [ -n "$(get_group_pids "$verify_run_pid")" ]; then
+    # Status 1 is a reused pid, not this run. stop-run.sh will not signal it.
+    if [ "$old_status" -eq 0 ] || { [ "$old_status" -eq 2 ] && [ -n "$(get_group_pids "$verify_run_pid")" ]; }; then
       printf 'start-run: %s records a run that is still active; run stop-run.sh first\n' "$state" >&2
       exit 1
     fi

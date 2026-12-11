@@ -174,17 +174,23 @@ export async function run(input: {
   }
   const parsed = parseConfig(input.configurationText);
   if (parsed.kind === "error") return parsed;
+  const publish = async (
+    conclusion: CheckConclusion,
+    summary: string,
+  ): Promise<void> => {
+    await input.github.publishCheck({
+      name: CHECK_NAME,
+      headSha: input.pullRequest.headSha,
+      conclusion,
+      title: CHECK_NAME,
+      summary,
+    });
+  };
   const planned = buildReviewerRequests(parsed.config, input.pullRequest);
   if (planned.kind === "error") {
     const owner = conclusionFor(parsed.config, input.pullRequest);
     if (owner.conclusion === "success") {
-      await input.github.publishCheck({
-        name: CHECK_NAME,
-        headSha: input.pullRequest.headSha,
-        conclusion: "success",
-        title: CHECK_NAME,
-        summary: owner.summary,
-      });
+      await publish(owner.conclusion, owner.summary);
       return {
         kind: "completed",
         conclusion: "success",
@@ -192,26 +198,14 @@ export async function run(input: {
         requested: [],
       };
     }
-    await input.github.publishCheck({
-      name: CHECK_NAME,
-      headSha: input.pullRequest.headSha,
-      conclusion: "failure",
-      title: CHECK_NAME,
-      summary: planned.message,
-    });
+    await publish("failure", planned.message);
     return planned;
   }
   if (planned.reviewers.length > 0) {
     await input.github.requestReviewers({ reviewers: planned.reviewers });
   }
   const outcome = conclusionFor(parsed.config, input.pullRequest);
-  await input.github.publishCheck({
-    name: CHECK_NAME,
-    headSha: input.pullRequest.headSha,
-    conclusion: outcome.conclusion,
-    title: CHECK_NAME,
-    summary: outcome.summary,
-  });
+  await publish(outcome.conclusion, outcome.summary);
   return {
     kind: "completed",
     conclusion: outcome.conclusion,
