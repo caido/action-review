@@ -39,10 +39,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          scripts/changed.sh typecheck '^(src/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|tsdown\.config\.ts$|vitest\.config\.ts$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
-          scripts/changed.sh lint '^(src/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|\.oxlintrc\.json$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
+          scripts/changed.sh typecheck '^(src/|\.agents/skills/playbook-verify-action-review/scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|tsdown\.config\.ts$|vitest\.config\.ts$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
+          scripts/changed.sh lint '^(src/|\.agents/skills/playbook-verify-action-review/scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|\.oxlintrc\.json$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
           scripts/changed.sh test '^(src/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|vitest\.config\.ts$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
-          scripts/changed.sh build '^(src/|package\.json$|pnpm-lock\.yaml$|tsdown\.config\.ts$|tsconfig\.json$|\.github/workflows/validate\.yaml$|\.mise/)'
+          scripts/changed.sh build '^(src/|dist/|package\.json$|pnpm-lock\.yaml$|tsdown\.config\.ts$|tsconfig\.json$|\.github/workflows/validate\.yaml$|\.mise/)'
           scripts/changed.sh format '.'
           scripts/changed.sh zizmor '^(\.github/workflows/|action\.yml$|scripts/)'
           scripts/changed.sh vale '^([^/]+\.md$|styles/|\.vale\.ini$|\.github/workflows/validate\.yaml$|\.mise/tasks/vale$|\.agents/skills/)'

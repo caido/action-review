@@ -16,7 +16,7 @@ A draft pull request receives no new reviewer request. Moving it back to ready d
 
 The file is YAML. `groups` is a non-empty list. Each group has a `priority` and a non-empty `reviewers` list. A lower priority number is requested first, and that group finishes before a higher number is requested. The highest priority is the code owners. Priorities are unique positive integers.
 
-Each reviewer has a GitHub username in `login`. A username is not a team, and each username appears once. Every listed username is asked to approve.
+Each reviewer has a GitHub username in `login`. A username is not a team, and each username appears once. Every listed username is eligible for selection. The action requests one username per stage.
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves. A later comment does not clear the approval. A changes request or a dismissed review does. The next stage is requested only after that.
 

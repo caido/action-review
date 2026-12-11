@@ -1,6 +1,6 @@
 # Request the next stage
 
-After the requested reviewer approves, the action requests one username from the next group.
+After the requested reviewer approves, the action requests one username from the next group when that username is not already requested. If `dee` is already requested when `ann` approves, the action does not request `dee` again.
 
 ## Sub-features
 
