@@ -1,0 +1,11 @@
+groups:
+  - reviewers:
+      - login: ann
+        approve: true
+      - login: bob
+        approve: true
+  - reviewers:
+      - login: dee
+        approve: true
+      - login: eve
+        approve: true

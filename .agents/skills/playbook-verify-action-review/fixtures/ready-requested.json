@@ -1,0 +1,8 @@
+{
+  "number": 1,
+  "draft": false,
+  "author": "zed",
+  "sha": "abc123",
+  "requested": ["ann"],
+  "reviews": []
+}

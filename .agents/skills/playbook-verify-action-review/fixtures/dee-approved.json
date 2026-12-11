@@ -1,0 +1,19 @@
+{
+  "number": 1,
+  "draft": false,
+  "author": "zed",
+  "sha": "abc123",
+  "requested": ["ann", "dee"],
+  "reviews": [
+    {
+      "login": "ann",
+      "state": "APPROVED",
+      "submittedAt": "2026-12-01T00:00:00Z"
+    },
+    {
+      "login": "dee",
+      "state": "APPROVED",
+      "submittedAt": "2026-12-02T00:00:00Z"
+    }
+  ]
+}

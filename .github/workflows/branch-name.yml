@@ -1,0 +1,26 @@
+name: Branch Name
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+
+permissions: {}
+
+concurrency:
+  group: branch-name-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate branch name
+        uses: caido/action-branch-name@182b19bdc8ba9bf6023e2501b3c7dd806f349a1e # main
+        with:
+          branch: ${{ github.head_ref }}
+          teams: ENG,MAN,SUP,NON,CLD

@@ -1,0 +1,10 @@
+name: action-review
+description: Request pull request reviewers one stage at a time, and fail until a code owner approves.
+inputs:
+  configuration-path:
+    description: Path to the review configuration, relative to the repository root.
+    required: false
+    default: .github/action-review.yml
+runs:
+  using: node24
+  main: dist/index.js

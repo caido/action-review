@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+set -euo pipefail
+vale README.md AGENTS.md GLOSSARY.md .agents/skills/playbook-verify-action-review

@@ -1,0 +1,20 @@
+# Agent guide
+
+This repository is the action-review GitHub Action. Engineering standards live in the caido/engineering repository on the main branch.
+
+## Commands
+
+Install tools with `mise install`, then install packages with `mise run setup`.
+
+- `mise run typecheck`
+- `mise run lint`
+- `mise run test`
+- `mise run build`
+- `mise run formatting`
+- `mise run zizmor`
+- `mise run vale`
+- `mise run lychee`
+
+## Verification
+
+Drive the action with `.agents/skills/playbook-verify-action-review/SKILL.md`.

@@ -1,0 +1,26 @@
+[
+  {
+    "method": "GET",
+    "path": "/repos/acme/widgets/pulls/1",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/repos/acme/widgets/pulls/1/reviews?per_page=100&page=1",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/repos/acme/widgets/check-runs",
+    "body": {
+      "name": "action-review",
+      "head_sha": "abc123",
+      "status": "completed",
+      "conclusion": "success",
+      "output": {
+        "title": "action-review",
+        "summary": "A code owner has approved."
+      }
+    }
+  }
+]

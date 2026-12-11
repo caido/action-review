@@ -1,1 +1,72 @@
+# action-review
 
+action-review requests a pull request's reviewers one stage at a time. The `action-review` check fails until a code owner approves.
+
+## Add the action
+
+1. Add `.github/action-review.yml` with one group per stage. The last group is the code owners.
+2. Add the workflow below. It needs permission to read the repository, request reviewers, and publish checks.
+3. Mark the pull request ready for review. The action requests one username from the first group, and the check fails.
+4. When that reviewer has `approve: true` and approves, the action requests the next group.
+5. When a code owner approves, the `action-review` check passes.
+
+A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
+
+## Configuration
+
+The file is YAML. `groups` is a non-empty list, in stage order. Each group has a non-empty `reviewers` list. Each reviewer has a GitHub `login` and `approve`. `approve` has no default. Logins are usernames, not teams, and each login appears once. Every group includes at least one reviewer with `approve: true`.
+
+The action picks one username per stage. It starts at pull request number minus one, modulo the group length, then skips the pull request author. A stage finishes when that requested reviewer has `approve: true` and their latest review is approved. The next stage is requested only after that.
+
+The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input.
+
+```yaml
+groups:
+  - reviewers:
+      - login: ann
+        approve: true
+      - login: bob
+        approve: true
+  - reviewers:
+      - login: dee
+        approve: true
+      - login: eve
+        approve: true
+```
+
+## Workflow
+
+The job and the check run are both named `action-review`. Both fail until a code owner approves. The token needs `contents: read`, `pull-requests: write`, and `checks: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
+
+Pin `caido/action-review` to a commit SHA when you need a fixed build. `@main` tracks the default branch.
+
+```yaml
+name: Review
+on:
+  pull_request:
+    types:
+      - opened
+      - ready_for_review
+      - converted_to_draft
+      - synchronize
+  pull_request_review:
+    types:
+      - submitted
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+jobs:
+  action-review:
+    name: action-review
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Request reviewers
+        uses: caido/action-review@main
+        with:
+          configuration-path: .github/action-review.yml
+```

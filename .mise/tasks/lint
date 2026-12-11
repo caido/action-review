@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+pnpm exec oxlint --type-aware
+pnpm exec knip
+shellcheck \
+  .github/workflows/changed.sh \
+  .agents/skills/playbook-verify-action-review/scripts/*.sh \
+  .mise/tasks/setup \
+  .mise/tasks/typecheck \
+  .mise/tasks/lint \
+  .mise/tasks/test \
+  .mise/tasks/build \
+  .mise/tasks/formatting \
+  .mise/tasks/zizmor \
+  .mise/tasks/vale \
+  .mise/tasks/lychee

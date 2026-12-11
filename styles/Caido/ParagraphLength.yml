@@ -1,0 +1,6 @@
+extends: occurrence
+message: "This paragraph has %s characters. The limit is 500."
+level: error
+scope: paragraph
+token: "."
+max: 500
