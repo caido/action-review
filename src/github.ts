@@ -109,16 +109,10 @@ export function createGitHub(input: {
   readonly owner: string;
   readonly repo: string;
   readonly number: number;
-  readonly fetchImpl?: typeof fetch;
 }): GitHub & {
   getPullRequest(): Promise<PullRequest>;
 } {
-  const octokit = getOctokit(
-    input.token,
-    input.fetchImpl === undefined
-      ? { baseUrl: input.apiUrl }
-      : { baseUrl: input.apiUrl, request: { fetch: input.fetchImpl } },
-  );
+  const octokit = getOctokit(input.token, { baseUrl: input.apiUrl });
   const owner = input.owner;
   const repo = input.repo;
   const pullNumber = input.number;

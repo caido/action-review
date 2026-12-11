@@ -4,7 +4,7 @@ action-review requests a pull request's reviewers one stage at a time. The `acti
 
 ## Add the action
 
-1. Add `.github/action-review.yml` with one group per stage. The highest priority is the code owners.
+1. Add `.github/action-review.yml`. The highest-priority group is the code owners.
 2. Add the workflow below. It needs permission to read the repository, request reviewers, and publish checks.
 3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the check fails.
 4. When that reviewer approves, the action requests the next group.
@@ -16,7 +16,7 @@ A draft pull request receives no new reviewer request. Moving it back to ready d
 
 The file is YAML. `groups` is a non-empty list. Each group has a `priority` and a non-empty `reviewers` list. A lower priority number is requested first, and that group finishes before a higher number is requested. The highest priority is the code owners. Priorities are unique positive integers.
 
-Each reviewer has a GitHub `login`. Logins are usernames, not teams, and each login appears once. Every listed username is asked to approve.
+Each reviewer has a GitHub username in `login`. A username is not a team, and each username appears once. Every listed username is asked to approve.
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves. A later comment does not clear the approval. A changes request or a dismissed review does. The next stage is requested only after that.
 

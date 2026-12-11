@@ -21023,10 +21023,7 @@ function explain(caught, method, path) {
 	return new Error(message, { cause: caught });
 }
 function createGitHub(input) {
-	const octokit = getOctokit(input.token, input.fetchImpl === void 0 ? { baseUrl: input.apiUrl } : {
-		baseUrl: input.apiUrl,
-		request: { fetch: input.fetchImpl }
-	});
+	const octokit = getOctokit(input.token, { baseUrl: input.apiUrl });
 	const owner = input.owner;
 	const repo = input.repo;
 	const pullNumber = input.number;
@@ -27962,13 +27959,13 @@ async function run(input) {
 	};
 	const planned = buildReviewerRequests(parsed.config, input.pullRequest);
 	if (planned.kind === "error") {
-		const owner = conclusionFor(parsed.config, input.pullRequest);
-		if (owner.conclusion === "success") {
-			await publish(owner.conclusion, owner.summary);
+		const check = conclusionFor(parsed.config, input.pullRequest);
+		if (check.conclusion === "success") {
+			await publish(check.conclusion, check.summary);
 			return {
 				kind: "completed",
 				conclusion: "success",
-				summary: owner.summary,
+				summary: check.summary,
 				requested: []
 			};
 		}

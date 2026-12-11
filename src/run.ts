@@ -183,13 +183,13 @@ export async function run(input: {
   };
   const planned = buildReviewerRequests(parsed.config, input.pullRequest);
   if (planned.kind === "error") {
-    const owner = conclusionFor(parsed.config, input.pullRequest);
-    if (owner.conclusion === "success") {
-      await publish(owner.conclusion, owner.summary);
+    const check = conclusionFor(parsed.config, input.pullRequest);
+    if (check.conclusion === "success") {
+      await publish(check.conclusion, check.summary);
       return {
         kind: "completed",
         conclusion: "success",
-        summary: owner.summary,
+        summary: check.summary,
         requested: [],
       };
     }

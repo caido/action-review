@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  FAILURE_SUMMARY,
-  SUCCESS_SUMMARY,
   type CheckPublication,
   type GitHub,
   type Login,
@@ -109,7 +107,7 @@ describe("staged reviewer requests", () => {
     expect(result).toEqual({
       kind: "completed",
       conclusion: "failure",
-      summary: FAILURE_SUMMARY,
+      summary: "No code owner has approved.",
       requested: [login("ann")],
     });
     expect(history.requestCalls).toEqual([[login("ann")]]);
@@ -119,7 +117,7 @@ describe("staged reviewer requests", () => {
         headSha: "abc123",
         conclusion: "failure",
         title: "action-review",
-        summary: FAILURE_SUMMARY,
+        summary: "No code owner has approved.",
       },
     ]);
   });
@@ -162,7 +160,7 @@ describe("staged reviewer requests", () => {
       name: "action-review",
       conclusion: "failure",
     });
-    expect(failures).toEqual([FAILURE_SUMMARY]);
+    expect(failures).toEqual(["No code owner has approved."]);
 
     history.addReview({
       login: login("ann"),
@@ -191,13 +189,13 @@ describe("staged reviewer requests", () => {
 
     expect(approved).toMatchObject({
       conclusion: "success",
-      summary: SUCCESS_SUMMARY,
+      summary: "A code owner has approved.",
       requested: [],
     });
     expect(history.checks.at(-1)).toMatchObject({
       name: "action-review",
       conclusion: "success",
-      summary: SUCCESS_SUMMARY,
+      summary: "A code owner has approved.",
     });
     expect(afterApproval).toEqual([]);
   });
@@ -381,14 +379,14 @@ groups:
     expect(result).toEqual({
       kind: "completed",
       conclusion: "success",
-      summary: SUCCESS_SUMMARY,
+      summary: "A code owner has approved.",
       requested: [],
     });
     expect(history.requestCalls).toEqual([]);
     expect(history.checks.at(-1)).toMatchObject({
       name: "action-review",
       conclusion: "success",
-      summary: SUCCESS_SUMMARY,
+      summary: "A code owner has approved.",
     });
   });
 
@@ -465,19 +463,18 @@ groups:
       github,
     });
 
-    expect(team).toMatchObject({
+    expect(team).toEqual({
       kind: "error",
-      message: expect.stringContaining("GitHub username, not a team"),
+      message:
+        "groups[0].reviewers[0].login must be a GitHub username, not a team.",
     });
-    expect(approve).toMatchObject({
+    expect(approve).toEqual({
       kind: "error",
-      message: expect.stringContaining("unknown field approve"),
+      message: "groups[0].reviewers[0] has unknown field approve.",
     });
-    expect(repeated).toMatchObject({
+    expect(repeated).toEqual({
       kind: "error",
-      message: expect.stringContaining(
-        "priority 1 is used by more than one group",
-      ),
+      message: "priority 1 is used by more than one group.",
     });
     expect(calls).toEqual([]);
   });
@@ -513,7 +510,7 @@ groups:
     });
     expect(approved).toMatchObject({
       conclusion: "success",
-      summary: SUCCESS_SUMMARY,
+      summary: "A code owner has approved.",
       requested: [],
     });
     expect(history.requestCalls).toEqual([[login("dee")]]);
