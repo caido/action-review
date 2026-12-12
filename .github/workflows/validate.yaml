@@ -15,45 +15,53 @@ jobs:
     name: Changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      typecheck: ${{ steps.filters.outputs.typecheck }}
-      lint: ${{ steps.filters.outputs.lint }}
-      test: ${{ steps.filters.outputs.test }}
-      build: ${{ steps.filters.outputs.build }}
-      format: ${{ steps.filters.outputs.format }}
-      zizmor: ${{ steps.filters.outputs.zizmor }}
-      vale: ${{ steps.filters.outputs.vale }}
-      lychee: ${{ steps.filters.outputs.lychee }}
-      branch: ${{ steps.filters.outputs.branch }}
-      pins: ${{ steps.filters.outputs.pins }}
+      code: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.all == 'true' }}
+      docs: ${{ steps.filter.outputs.docs == 'true' || steps.filter.outputs.all == 'true' }}
+      workflows: ${{ steps.filter.outputs.workflows == 'true' || steps.filter.outputs.all == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
-      - name: Select checks
-        id: filters
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          scripts/changed.sh typecheck '^(src/|\.agents/skills/playbook-verify-action-review/scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|tsdown\.config\.ts$|vitest\.config\.ts$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
-          scripts/changed.sh lint '^(src/|\.agents/skills/playbook-verify-action-review/scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|\.oxlintrc\.json$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
-          scripts/changed.sh test '^(src/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|vitest\.config\.ts$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
-          scripts/changed.sh build '^(src/|dist/|package\.json$|pnpm-lock\.yaml$|tsdown\.config\.ts$|tsconfig\.json$|\.github/workflows/validate\.yaml$|\.mise/)'
-          scripts/changed.sh format '.'
-          scripts/changed.sh zizmor '^(\.github/workflows/|action\.yml$|scripts/)'
-          scripts/changed.sh vale '^([^/]+\.md$|styles/|\.vale\.ini$|\.github/workflows/validate\.yaml$|\.mise/tasks/vale$|\.agents/skills/)'
-          scripts/changed.sh lychee '^([^/]+\.md$|\.lychee\.toml$|\.github/workflows/validate\.yaml$|\.mise/tasks/lychee$|\.agents/skills/)'
-          scripts/changed.sh branch '.'
-          scripts/changed.sh pins '^(package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.mise/|\.github/workflows/validate\.yaml$)'
+      - name: Filter paths
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - 'src/**'
+              - 'scripts/**'
+              - 'dist/**'
+              - '.agents/**'
+              - '.cursor/**'
+              - '*'
+              - '.*'
+              - '!**/*.md'
+              - '!action.y*ml'
+            docs:
+              - '**/*.md'
+              - 'styles/**'
+              - '.agents/**'
+              - '.cursor/**'
+              - '.*'
+            workflows:
+              - '.github/**'
+              - 'action.y*ml'
+              - '!.github/workflows/validate.yaml'
+            all:
+              - '.github/workflows/validate.yaml'
+              - '.mise/**'
 
   typecheck:
     name: Typecheck
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.typecheck == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -77,7 +85,7 @@ jobs:
   lint:
     name: Lint
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.lint == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -101,7 +109,7 @@ jobs:
   test:
     name: Test
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.test == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -125,7 +133,7 @@ jobs:
   build:
     name: Build
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.build == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -148,8 +156,6 @@ jobs:
 
   format:
     name: Format
-    needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.format == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -165,7 +171,7 @@ jobs:
   zizmor:
     name: Zizmor
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.zizmor == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -187,7 +193,7 @@ jobs:
   vale:
     name: Vale
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.vale == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -209,7 +215,7 @@ jobs:
   lychee:
     name: Lychee
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.lychee == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -230,8 +236,6 @@ jobs:
 
   branch-name:
     name: Branch name
-    needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.branch == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -248,7 +252,7 @@ jobs:
   exact-versions:
     name: Exact versions
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.pins == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -270,7 +274,7 @@ jobs:
   lockfiles:
     name: Lockfiles
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.pins == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -292,7 +296,7 @@ jobs:
   minimum-release-age:
     name: Minimum release age
     needs: changes
-    if: needs.changes.result == 'success' && needs.changes.outputs.pins == 'true'
+    if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
