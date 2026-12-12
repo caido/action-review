@@ -1,0 +1,9 @@
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+  - priority: 2
+    reviewers:
+      - login: dee
+      - login: eve

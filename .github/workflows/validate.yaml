@@ -1,0 +1,312 @@
+name: Validate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      typecheck: ${{ steps.filters.outputs.typecheck }}
+      lint: ${{ steps.filters.outputs.lint }}
+      test: ${{ steps.filters.outputs.test }}
+      build: ${{ steps.filters.outputs.build }}
+      format: ${{ steps.filters.outputs.format }}
+      zizmor: ${{ steps.filters.outputs.zizmor }}
+      vale: ${{ steps.filters.outputs.vale }}
+      lychee: ${{ steps.filters.outputs.lychee }}
+      branch: ${{ steps.filters.outputs.branch }}
+      pins: ${{ steps.filters.outputs.pins }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select checks
+        id: filters
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          scripts/changed.sh typecheck '^(src/|\.agents/skills/playbook-verify-action-review/scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|tsdown\.config\.ts$|vitest\.config\.ts$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
+          scripts/changed.sh lint '^(src/|\.agents/skills/playbook-verify-action-review/scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|\.oxlintrc\.json$|knip\.json$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
+          scripts/changed.sh test '^(src/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.json$|vitest\.config\.ts$|\.github/workflows/validate\.yaml$|scripts/|\.mise/)'
+          scripts/changed.sh build '^(src/|dist/|package\.json$|pnpm-lock\.yaml$|tsdown\.config\.ts$|tsconfig\.json$|\.github/workflows/validate\.yaml$|\.mise/)'
+          scripts/changed.sh format '.'
+          scripts/changed.sh zizmor '^(\.github/workflows/|action\.yml$|scripts/)'
+          scripts/changed.sh vale '^([^/]+\.md$|styles/|\.vale\.ini$|\.github/workflows/validate\.yaml$|\.mise/tasks/vale$|\.agents/skills/)'
+          scripts/changed.sh lychee '^([^/]+\.md$|\.lychee\.toml$|\.github/workflows/validate\.yaml$|\.mise/tasks/lychee$|\.agents/skills/)'
+          scripts/changed.sh branch '.'
+          scripts/changed.sh pins '^(package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.mise/|\.github/workflows/validate\.yaml$)'
+
+  typecheck:
+    name: Typecheck
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.typecheck == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: mise run typecheck
+
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: mise run lint
+
+  test:
+    name: Test
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.test == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      - name: Test
+        run: mise run test
+
+  build:
+    name: Build
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: mise run build
+
+  format:
+    name: Format
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.format == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Check formatting
+        run: nix run --no-update-lock-file .#formatting-check
+
+  zizmor:
+    name: Zizmor
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.zizmor == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Zizmor
+        run: mise run zizmor
+
+  vale:
+    name: Vale
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.vale == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Vale
+        run: mise run vale
+
+  lychee:
+    name: Lychee
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.lychee == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Lychee
+        run: mise run lychee
+
+  branch-name:
+    name: Branch name
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.branch == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+          TEAMS: ENG,MAN,SUP,NON,CLD
+        run: scripts/branch-name.sh
+
+  exact-versions:
+    name: Exact versions
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.pins == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Exact versions
+        run: mise run exact-versions
+
+  lockfiles:
+    name: Lockfiles
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.pins == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Lockfiles
+        run: mise run lockfiles
+
+  minimum-release-age:
+    name: Minimum release age
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.pins == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install mise
+        uses: jdx/mise-action@9149ea85001c7435d5a66bb127d6a1b6227cb0a5 # v5
+        with:
+          version: ${{ vars.CI__MISE_VERSION }}
+          minimum_release_age: 7d
+          cache: false
+          cache_save: false
+      - name: Minimum release age
+        run: mise run minimum-release-age

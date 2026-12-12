@@ -1,1 +1,77 @@
+# action-review
 
+action-review requests a pull request's reviewers one stage at a time. The `action-review` check fails until a code owner approves.
+
+## Add the action
+
+1. Add `.github/action-review.yml`. The highest-priority group is the code owners.
+2. Add the workflow below. It needs permission to read the repository, request reviewers, and publish checks.
+3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the check fails.
+4. When that reviewer approves, the action requests the next group.
+5. When a code owner approves, the `action-review` check passes.
+
+A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
+
+## Configuration
+
+The file is YAML. `groups` is a non-empty list. Each group has a `priority` and a non-empty `reviewers` list. A lower priority number is requested first, and that group finishes before a higher number is requested. The highest priority is the code owners. Priorities are unique positive integers.
+
+Each reviewer has a GitHub username in `login`. A username is not a team, and each username appears once. Every listed username is eligible for selection. The action requests one username per stage.
+
+The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves. A later comment does not clear the approval. A changes request or a dismissed review does. The next stage is requested only after that.
+
+The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The workflow file and this configuration both come from the pull request, so an author can change the groups or replace the job.
+
+```yaml
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+  - priority: 2
+    reviewers:
+      - login: dee
+      - login: eve
+```
+
+## Workflow
+
+The job and the check run are both named `action-review`. Both fail until a code owner approves. The token needs `contents: read`, `pull-requests: write`, and `checks: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
+
+An edited review does not run the action. Dismissing a review does, so a cleared approval fails the check again.
+
+Pin `caido/action-review` to a commit SHA when you need a fixed build. `@main` tracks the default branch.
+
+```yaml
+name: Review
+on:
+  pull_request:
+    types:
+      - opened
+      - ready_for_review
+      - converted_to_draft
+      - synchronize
+  pull_request_review:
+    types:
+      - submitted
+      - dismissed
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+jobs:
+  action-review:
+    name: action-review
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Request reviewers
+        uses: caido/action-review@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          configuration-path: .github/action-review.yml
+```

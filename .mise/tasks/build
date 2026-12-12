@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+pnpm exec tsdown
+git diff --exit-code -- dist
+set +e
+output="$(env -u GITHUB_TOKEN node dist/index.js 2>&1)"
+status="$?"
+set -e
+if [ "${status}" -eq 0 ]; then
+  printf 'dist/index.js exited 0 without GITHUB_TOKEN.\n' >&2
+  exit 1
+fi
+printf '%s\n' "${output}" | grep -q 'Missing GITHUB_TOKEN.'

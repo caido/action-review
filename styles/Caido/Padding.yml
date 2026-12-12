@@ -1,0 +1,9 @@
+extends: existence
+message: "Remove the padding word '%s'."
+level: error
+ignorecase: true
+tokens:
+  - '\bjust\b'
+  - '\bsimply\b'
+  - '\breally\b'
+  - '\bvery\b'

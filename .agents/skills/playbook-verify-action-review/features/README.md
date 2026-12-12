@@ -1,0 +1,41 @@
+# action-review verification map
+
+This directory is the maintained source for driving action-review. Read this index, then use the matching feature file as the recipe.
+
+## Baseline preconditions
+
+- Launch the stand-in at `http://127.0.0.1:41731` with `evidence/fixture.json`.
+- Start from `fixtures/baseline.json`: pull request 1, author `zed`, ready for review, no reviews, and no requested reviewers.
+- The scratch workspace contains `fixtures/action-review.yml` at `.github/action-review.yml` and `fixtures/event.json`.
+- `mise run build` has produced `dist/index.js`, and Doctor reports that digest.
+- Drive only the stand-in this run started.
+
+## Driving conventions
+
+- Run from the repository root with `set -euo pipefail`.
+- Reset `evidence/fixture.json` and truncate `evidence/requests.jsonl` at the start of a recipe.
+- Keep the event payload number equal to the fixture number.
+- Run the action with `scripts/run-action.sh`.
+- Compare the request log with `scripts/expect-requests.ts`.
+- Restore the baseline fixture after a recipe. Do not delete evidence.
+
+## Evidence and skip reporting
+
+- Record the action exit code, stdout, and the request log.
+- A passing code-owner check exits 0. Every earlier state exits 1.
+- Stdout contains `No code owner has approved.` until a code owner approves.
+- Report an unreachable recipe with the command and the unmet precondition.
+- Do not report a skipped recipe as verified through a different recipe.
+
+## Feature entry contract
+
+Each feature file starts with an H1 and one paragraph of user-visible behavior. It then uses these H2 sections in order: `Sub-features`, `How to get to it (user POV)`, `Driving it with fake-github`, `Gotchas`.
+
+`Driving it with fake-github` starts with `Preconditions:`.
+
+## Features
+
+- [Request the first reviewer](./first-reviewer.md) covers a ready pull request, a draft, the author, and rotation.
+- [Request the next stage](./next-stage.md) covers the request that follows an approval.
+- [Pass the code owner check](./code-owner-check.md) covers the failing check and the approval that passes it.
+- [Return to ready](./ready-again.md) covers ready, draft, and ready without a duplicate request.

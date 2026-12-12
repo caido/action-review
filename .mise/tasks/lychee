@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+lychee --no-progress --config .lychee.toml \
+  README.md \
+  AGENTS.md \
+  GLOSSARY.md \
+  .agents/skills/playbook-verify-action-review

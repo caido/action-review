@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+pnpm exec oxlint
+pnpm exec knip
+shellcheck \
+  scripts/branch-name.sh \
+  scripts/changed.sh \
+  .agents/skills/playbook-verify-action-review/scripts/*.sh \
+  .mise/tasks/setup \
+  .mise/tasks/typecheck \
+  .mise/tasks/lint \
+  .mise/tasks/test \
+  .mise/tasks/build \
+  .mise/tasks/formatting \
+  .mise/tasks/zizmor \
+  .mise/tasks/vale \
+  .mise/tasks/lychee \
+  .mise/tasks/exact-versions \
+  .mise/tasks/lockfiles \
+  .mise/tasks/minimum-release-age

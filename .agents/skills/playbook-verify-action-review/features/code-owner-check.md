@@ -1,0 +1,68 @@
+# Pass the code owner check
+
+The `action-review` check fails until a code owner approves. The action publishes that check and exits non-zero until then.
+
+## Sub-features
+
+- `waiting` fails while `dee` is requested and has not approved.
+- `approved` passes after `dee` approves and does not request another username.
+
+## How to get to it (user POV)
+
+- Look at the `action-review` check before a code owner approves.
+- Approve the pull request as a code owner.
+
+## Driving it with fake-github
+
+Preconditions:
+
+- Doctor has passed for this Launch.
+- The stand-in is listening on port 41731.
+- Pull request 1 would request `dee` from the last group.
+
+- **Waiting.** Copy `fixtures/dee-requested.json`. The exit code is 1 and the log matches `fixtures/expected/code-owner-waiting.json`.
+
+```bash
+set -euo pipefail
+SKILL=".agents/skills/playbook-verify-action-review"
+EVIDENCE="${SKILL}/evidence"
+NODE="$(mise which node)"
+mkdir -p "${EVIDENCE}/code-owner/scratch/.github"
+cp "${SKILL}/fixtures/action-review.yml" "${EVIDENCE}/code-owner/scratch/.github/action-review.yml"
+cp "${SKILL}/fixtures/event.json" "${EVIDENCE}/code-owner/scratch/event.json"
+cp "${SKILL}/fixtures/dee-requested.json" "${EVIDENCE}/fixture.json"
+: > "${EVIDENCE}/requests.jsonl"
+"${SKILL}/scripts/run-action.sh" \
+  --api-url "http://127.0.0.1:41731" \
+  --workspace "${EVIDENCE}/code-owner/scratch" \
+  --evidence "${EVIDENCE}/code-owner" \
+  --label "waiting"
+test "$(cat "${EVIDENCE}/code-owner/waiting.exit")" = "1"
+grep -q "No code owner has approved." "${EVIDENCE}/code-owner/waiting.stdout"
+"${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/code-owner-waiting.json"
+```
+
+- **Approved.** Copy `fixtures/dee-approved.json`. The exit code is 0, stdout contains `A code owner has approved.`, and the log matches `fixtures/expected/code-owner-approved.json`.
+
+```bash
+set -euo pipefail
+SKILL=".agents/skills/playbook-verify-action-review"
+EVIDENCE="${SKILL}/evidence"
+NODE="$(mise which node)"
+cp "${SKILL}/fixtures/dee-approved.json" "${EVIDENCE}/fixture.json"
+: > "${EVIDENCE}/requests.jsonl"
+"${SKILL}/scripts/run-action.sh" \
+  --api-url "http://127.0.0.1:41731" \
+  --workspace "${EVIDENCE}/code-owner/scratch" \
+  --evidence "${EVIDENCE}/code-owner" \
+  --label "approved"
+test "$(cat "${EVIDENCE}/code-owner/approved.exit")" = "0"
+grep -q "A code owner has approved." "${EVIDENCE}/code-owner/approved.stdout"
+"${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/code-owner-approved.json"
+cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
+```
+
+## Gotchas
+
+- Exit code 1 is the expected waiting result. `run-action.sh` still exits 0 after it records that code.
+- A success check has no `Requested` line. Assert the exit code and the request log.
