@@ -4,7 +4,6 @@ pnpm exec oxlint
 pnpm exec knip
 shellcheck \
   scripts/branch-name.sh \
-  scripts/changed.sh \
   .agents/skills/playbook-verify-action-review/scripts/*.sh \
   .mise/tasks/setup \
   .mise/tasks/typecheck \
