@@ -7,11 +7,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1796498352,
-        "narHash": "sha256-D+TZwBu42gJnrBHnm6BPg3bUeg9/Tu2M8OECEACm30Y=",
+        "lastModified": 1797446492,
+        "narHash": "sha256-xuNcrH544JUR3ymWxEznu2Dx2YQUseWkvaA7OUoCRdE=",
         "owner": "caido",
         "repo": "formatter",
-        "rev": "e9f7226e5c007aa233494f3830f23c3a42167f4b",
+        "rev": "2644d1d5a33fbc0fe3719e69d99a2ea80684045c",
         "type": "github"
       },
       "original": {
