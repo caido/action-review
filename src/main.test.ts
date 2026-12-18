@@ -146,6 +146,56 @@ function listen(): Promise<{ url: string; hits: Hit[] }> {
   });
 }
 
+function servePull(input: {
+  readonly number: number;
+  readonly author: string;
+  readonly requested: readonly { readonly login: string }[];
+  readonly reviews: readonly unknown[];
+}): Promise<string> {
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    response.setHeader("content-type", "application/json");
+    const pull = `/repos/acme/widgets/pulls/${input.number}`;
+    if (request.method === "GET" && url.pathname === pull) {
+      response.end(
+        JSON.stringify({
+          number: input.number,
+          draft: false,
+          user: { login: input.author },
+          head: { sha: "abc123" },
+          requested_reviewers: input.requested,
+        }),
+      );
+      return;
+    }
+    if (request.method === "GET" && url.pathname === `${pull}/reviews`) {
+      response.end(JSON.stringify(input.reviews));
+      return;
+    }
+    if (
+      request.method === "POST" &&
+      (url.pathname === `${pull}/requested_reviewers` ||
+        url.pathname === "/repos/acme/widgets/check-runs")
+    ) {
+      response.statusCode = 201;
+      response.end("{}");
+      return;
+    }
+    response.statusCode = 500;
+    response.end("{}");
+  });
+  servers.push(server);
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        throw new Error("The test server has no port.");
+      }
+      resolve(`http://127.0.0.1:${address.port}`);
+    });
+  });
+}
+
 describe("GitHub username reviewer requests", () => {
   it("requests a username with the workflow token and publishes action-review", async () => {
     const { url, hits } = await listen();
@@ -294,63 +344,18 @@ groups:
   });
 
   it("reads a Renovate author, a CodeRabbit review, and a requested bot reviewer", async () => {
-    const server = createServer((request, response) => {
-      const url = new URL(request.url ?? "/", "http://127.0.0.1");
-      response.setHeader("content-type", "application/json");
-      const pull = "/repos/acme/widgets/pulls/7";
-      if (request.method === "GET" && url.pathname === pull) {
-        response.end(
-          JSON.stringify({
-            number: 7,
-            draft: false,
-            user: { login: "renovate[bot]" },
-            head: { sha: "abc123" },
-            requested_reviewers: [{ login: "coderabbitai[bot]" }],
-          }),
-        );
-        return;
-      }
-      if (request.method === "GET" && url.pathname === `${pull}/reviews`) {
-        response.end(
-          JSON.stringify([
-            {
-              user: { login: "coderabbitai[bot]" },
-              state: "APPROVED",
-              submitted_at: "2026-12-03T00:00:00Z",
-              commit_id: "def456",
-            },
-          ]),
-        );
-        return;
-      }
-      if (
-        request.method === "POST" &&
-        url.pathname === `${pull}/requested_reviewers`
-      ) {
-        response.statusCode = 201;
-        response.end("{}");
-        return;
-      }
-      if (
-        request.method === "POST" &&
-        url.pathname === "/repos/acme/widgets/check-runs"
-      ) {
-        response.statusCode = 201;
-        response.end("{}");
-        return;
-      }
-      response.statusCode = 500;
-      response.end("{}");
-    });
-    servers.push(server);
-    const url = await new Promise<string>((resolve) => {
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        if (address === null || typeof address === "string") {
-          throw new Error("The test server has no port.");
-        }
-        resolve(`http://127.0.0.1:${address.port}`);
-      });
+    const url = await servePull({
+      number: 7,
+      author: "renovate[bot]",
+      requested: [{ login: "coderabbitai[bot]" }],
+      reviews: [
+        {
+          user: { login: "coderabbitai[bot]" },
+          state: "APPROVED",
+          submitted_at: "2026-12-03T00:00:00Z",
+          commit_id: "def456",
+        },
+      ],
     });
     const github = createGitHub({
       apiUrl: url,
@@ -393,48 +398,67 @@ groups:
     });
   });
 
-  it("rejects a review that has no commit id", async () => {
-    const server = createServer((request, response) => {
-      const url = new URL(request.url ?? "/", "http://127.0.0.1");
-      response.setHeader("content-type", "application/json");
-      const pull = "/repos/acme/widgets/pulls/1";
-      if (request.method === "GET" && url.pathname === pull) {
-        response.end(
-          JSON.stringify({
-            number: 1,
-            draft: false,
-            user: { login: "zed" },
-            head: { sha: "abc123" },
-            requested_reviewers: [],
-          }),
-        );
-        return;
-      }
-      if (request.method === "GET" && url.pathname === `${pull}/reviews`) {
-        response.end(
-          JSON.stringify([
-            {
-              user: { login: "ann" },
-              state: "APPROVED",
-              submitted_at: "2026-12-02T00:00:00Z",
-              commit_id: null,
-            },
-          ]),
-        );
-        return;
-      }
-      response.statusCode = 500;
-      response.end("{}");
+  it("keeps a code owner approval when GitHub has no commit id", async () => {
+    const url = await servePull({
+      number: 1,
+      author: "zed",
+      requested: [],
+      reviews: [
+        {
+          user: { login: "dee" },
+          state: "APPROVED",
+          submitted_at: "2026-12-02T00:00:00Z",
+          commit_id: null,
+        },
+      ],
     });
-    servers.push(server);
-    const url = await new Promise<string>((resolve) => {
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        if (address === null || typeof address === "string") {
-          throw new Error("The test server has no port.");
-        }
-        resolve(`http://127.0.0.1:${address.port}`);
-      });
+    const github = createGitHub({
+      apiUrl: url,
+      token: "workflow-token",
+      owner: "acme",
+      repo: "widgets",
+      number: 1,
+    });
+
+    const pullRequest = await github.getPullRequest();
+    const result = await run({
+      configurationText: `
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`,
+      pullRequest,
+      github,
+    });
+
+    expect(pullRequest.reviews).toEqual([
+      {
+        login: "dee",
+        state: "APPROVED",
+        submittedAt: "2026-12-02T00:00:00Z",
+        commitId: null,
+      },
+    ]);
+    expect(result).toMatchObject({
+      kind: "completed",
+      conclusion: "success",
+      summary: "A code owner has approved.",
+    });
+  });
+
+  it("rejects a review that omits commit_id", async () => {
+    const url = await servePull({
+      number: 1,
+      author: "zed",
+      requested: [],
+      reviews: [
+        {
+          user: { login: "ann" },
+          state: "APPROVED",
+          submitted_at: "2026-12-02T00:00:00Z",
+        },
+      ],
     });
     const github = createGitHub({
       apiUrl: url,

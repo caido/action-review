@@ -20974,9 +20974,14 @@ function isRecord(value) {
 // src/github.ts
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
-function readLogin(value, label) {
+function parseLogin(value, label) {
 	if (typeof value !== "string" || !isAccountLogin(value)) throw new Error(`${label} is not a GitHub username.`);
 	return value;
+}
+function parseCommitId(value) {
+	if (value === null) return null;
+	if (typeof value === "string" && value.length > 0) return value;
+	throw new Error("A review is missing commit_id.");
 }
 function readReviews(value) {
 	if (!Array.isArray(value)) throw new Error("The reviews response was not a list.");
@@ -20989,13 +20994,11 @@ function readReviews(value) {
 		const submittedAt = entry.submitted_at;
 		if (typeof state !== "string" || !isReviewState(state)) continue;
 		if (typeof submittedAt !== "string" || submittedAt.length === 0) throw new Error("A review is missing submitted_at.");
-		const commitId = entry.commit_id;
-		if (typeof commitId !== "string" || commitId.length === 0) throw new Error("A review is missing commit_id.");
 		reviews.push({
-			login: readLogin(entry.user.login, "A review login"),
+			login: parseLogin(entry.user.login, "A review login"),
 			state,
 			submittedAt,
-			commitId
+			commitId: parseCommitId(entry.commit_id)
 		});
 	}
 	return reviews;
@@ -21011,12 +21014,12 @@ function readPullRequest(value, reviews) {
 	if (!Array.isArray(value.requested_reviewers)) throw new Error("The requested reviewers list is missing.");
 	const requestedReviewers = value.requested_reviewers.map((reviewer) => {
 		if (!isRecord(reviewer)) throw new Error("A requested reviewer was not an object.");
-		return readLogin(reviewer.login, "A requested reviewer");
+		return parseLogin(reviewer.login, "A requested reviewer");
 	});
 	return {
 		number,
 		draft: value.draft,
-		authorLogin: readLogin(value.user.login, "The pull request author"),
+		authorLogin: parseLogin(value.user.login, "The pull request author"),
 		headSha: value.head.sha,
 		requestedReviewers,
 		reviews

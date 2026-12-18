@@ -8,6 +8,16 @@ A stage is one group in `.github/action-review.yml`. Stages run from the lowest 
 
 A group is an ordered list of GitHub usernames. The action requests one of them for a pull request.
 
+## Username
+
+A username is the GitHub login of a person.
+_Avoid_: bot login
+
+## Login
+
+A login is a GitHub account name. A username is a login. A bot login, such as `renovate[bot]`, is a login and not a username.
+_Avoid_: handle
+
 ## Priority
 
 `priority` is a positive integer on a group. A lower number is requested first. The highest number is the code owners. Each number is used once.

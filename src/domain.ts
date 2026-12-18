@@ -55,7 +55,7 @@ export type SubmittedReview = {
   readonly login: AccountLogin;
   readonly state: ReviewState;
   readonly submittedAt: string;
-  readonly commitId: string;
+  readonly commitId: string | null;
 };
 
 export type PullRequest = {
