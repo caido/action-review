@@ -31,7 +31,7 @@ function lastGroup(groups: readonly [Group, ...Group[]]): Group {
 function hasApproved(
   reviews: readonly SubmittedReview[],
   login: AccountLogin,
-  headSha?: string,
+  headSha: string,
 ): boolean {
   const matching = reviews.flatMap((review, index) =>
     sameLogin(review.login, login) ? [{ review, index }] : [],
@@ -45,9 +45,7 @@ function hasApproved(
   for (const entry of matching) {
     switch (entry.review.state) {
       case "APPROVED":
-        if (headSha === undefined || entry.review.commitId === headSha) {
-          approved = true;
-        }
+        approved = entry.review.commitId === headSha;
         break;
       case "CHANGES_REQUESTED":
       case "DISMISSED":
@@ -89,7 +87,7 @@ function isStageFinished(group: Group, pullRequest: PullRequest): boolean {
     pullRequest.authorLogin,
   );
   if (reviewer === undefined) return false;
-  return hasApproved(pullRequest.reviews, reviewer.login);
+  return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
 }
 
 function getApprovingLogins(
@@ -155,7 +153,10 @@ function buildReviewerRequests(
     const alreadyRequested = pullRequest.requestedReviewers.some((login) =>
       sameLogin(login, reviewer.login),
     );
-    if (alreadyRequested || hasApproved(pullRequest.reviews, reviewer.login)) {
+    if (
+      alreadyRequested ||
+      hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha)
+    ) {
       return { kind: "request", reviewers: [] };
     }
     return { kind: "request", reviewers: [reviewer.login] };

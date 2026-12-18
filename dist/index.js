@@ -27901,7 +27901,7 @@ function hasApproved(reviews, login, headSha) {
 	let approved = false;
 	for (const entry of matching) switch (entry.review.state) {
 		case "APPROVED":
-			if (headSha === void 0 || entry.review.commitId === headSha) approved = true;
+			approved = entry.review.commitId === headSha;
 			break;
 		case "CHANGES_REQUESTED":
 		case "DISMISSED":
@@ -27928,7 +27928,7 @@ function reviewerForStage(group, pullRequestNumber, authorLogin) {
 function isStageFinished(group, pullRequest) {
 	const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
 	if (reviewer === void 0) return false;
-	return hasApproved(pullRequest.reviews, reviewer.login);
+	return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
 }
 function getApprovingLogins(config, authorLogin) {
 	const highestFirst = [...config.groups].reverse();
@@ -27965,7 +27965,7 @@ function buildReviewerRequests(config, pullRequest) {
 				message: `Stage ${index + 1} has no reviewer who is not the pull request author.`
 			};
 		}
-		if (pullRequest.requestedReviewers.some((login) => sameLogin(login, reviewer.login)) || hasApproved(pullRequest.reviews, reviewer.login)) return {
+		if (pullRequest.requestedReviewers.some((login) => sameLogin(login, reviewer.login)) || hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha)) return {
 			kind: "request",
 			reviewers: []
 		};

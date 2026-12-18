@@ -574,10 +574,11 @@ groups:
       kind: "completed",
       conclusion: "failure",
       summary: "No code owner has approved the head commit.",
+      requested: [login("dee")],
     });
   });
 
-  it("keeps a head approval when a later approval targets an earlier commit", async () => {
+  it("does not keep a head approval when a later approval targets an earlier commit", async () => {
     const history = createHistory(createPullRequest({ headSha: "def456" }));
     const text = `
 groups:
@@ -605,8 +606,8 @@ groups:
     });
 
     expect(result).toMatchObject({
-      conclusion: "success",
-      summary: "A code owner has approved the head commit.",
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
     });
   });
 
