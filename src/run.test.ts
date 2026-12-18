@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type AccountLogin,
   type CheckPublication,
   type GitHub,
   type Login,
   type PullRequest,
   type SubmittedReview,
+  isAccountLogin,
   isLogin,
   sameLogin,
 } from "./domain.js";
@@ -29,6 +31,11 @@ function login(value: string): Login {
   return value;
 }
 
+function accountLogin(value: string): AccountLogin {
+  if (!isAccountLogin(value)) throw new Error(`Not a login: ${value}`);
+  return value;
+}
+
 function createPullRequest(
   input: {
     readonly number?: number;
@@ -41,9 +48,9 @@ function createPullRequest(
   return {
     number: input.number ?? 1,
     draft: input.draft ?? false,
-    authorLogin: login(input.authorLogin ?? "zed"),
+    authorLogin: accountLogin(input.authorLogin ?? "zed"),
     headSha: "abc123",
-    requestedReviewers: (input.requestedReviewers ?? []).map(login),
+    requestedReviewers: (input.requestedReviewers ?? []).map(accountLogin),
     reviews: input.reviews ?? [],
   };
 }
@@ -81,7 +88,7 @@ function createHistory(initial: PullRequest) {
     setRequested(requestedReviewers: readonly string[]) {
       current = {
         ...current,
-        requestedReviewers: requestedReviewers.map(login),
+        requestedReviewers: requestedReviewers.map(accountLogin),
       };
     },
     addReview(review: SubmittedReview) {
@@ -132,6 +139,7 @@ describe("staged reviewer requests", () => {
       login: login("bob"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
     const advanced = await requestCurrentStage(history);
 
@@ -166,6 +174,7 @@ describe("staged reviewer requests", () => {
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
     const ownersRequested = await requestCurrentStage(history);
     reportRun(ownersRequested, report);
@@ -175,6 +184,7 @@ describe("staged reviewer requests", () => {
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
     });
     const approved = await requestCurrentStage(history);
     const afterApproval: string[] = [];
@@ -270,6 +280,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
     const second = await run({
       configurationText: text,
@@ -287,11 +298,13 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
     history.addReview({
       login: login("ann"),
       state: "COMMENTED",
       submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
     });
 
     const result = await requestCurrentStage(history);
@@ -311,11 +324,13 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
     history.addReview({
       login: login("ann"),
       state: "CHANGES_REQUESTED",
       submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
     });
 
     await requestCurrentStage(history);
@@ -329,6 +344,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
 
     const result = await requestCurrentStage(history);
@@ -346,6 +362,7 @@ groups:
       login: login("ann"),
       state: "DISMISSED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
 
     await requestCurrentStage(history);
@@ -359,6 +376,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
     const text = `
 groups:
@@ -497,6 +515,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
     });
     const approved = await run({
       configurationText: text,
@@ -514,5 +533,54 @@ groups:
       requested: [],
     });
     expect(history.requestCalls).toEqual([[login("dee")]]);
+  });
+
+  it("rejects a bot login listed in a group", async () => {
+    const history = createHistory(createPullRequest());
+
+    const result = await run({
+      configurationText: `
+groups:
+  - priority: 1
+    reviewers:
+      - login: renovate[bot]
+`,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(result).toEqual({
+      kind: "error",
+      message:
+        "groups[0].reviewers[0].login must be a GitHub username, not a team.",
+    });
+    expect(history.requestCalls).toEqual([]);
+    expect(history.checks).toEqual([]);
+  });
+
+  it("follows the same approval rule when the author is Renovate", async () => {
+    const history = createHistory(
+      createPullRequest({ authorLogin: "renovate[bot]" }),
+    );
+
+    const waiting = await requestCurrentStage(history);
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "def456",
+    });
+    const approved = await requestCurrentStage(history);
+
+    expect(waiting).toMatchObject({
+      conclusion: "failure",
+      summary: "No code owner has approved.",
+      requested: [login("ann")],
+    });
+    expect(approved).toMatchObject({
+      conclusion: "success",
+      summary: "A code owner has approved.",
+      requested: [],
+    });
   });
 });

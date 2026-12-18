@@ -249,6 +249,7 @@ groups:
               user: { login: "ann" },
               state: "APPROVED",
               submitted_at: "2026-12-02T00:00:00Z",
+              commit_id: "abc123",
             },
           ]),
         );
@@ -282,6 +283,7 @@ groups:
         login: "ann",
         state: "APPROVED",
         submittedAt: "2026-12-02T00:00:00Z",
+        commitId: "abc123",
       },
     ]);
     expect(hits.map((hit) => hit.path)).toEqual([
@@ -289,5 +291,161 @@ groups:
       "/repos/acme/widgets/pulls/1/reviews?per_page=100&page=1",
       "/repos/acme/widgets/pulls/1/reviews?per_page=100&page=2",
     ]);
+  });
+
+  it("reads a Renovate author, a CodeRabbit review, and a requested bot reviewer", async () => {
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      response.setHeader("content-type", "application/json");
+      const pull = "/repos/acme/widgets/pulls/7";
+      if (request.method === "GET" && url.pathname === pull) {
+        response.end(
+          JSON.stringify({
+            number: 7,
+            draft: false,
+            user: { login: "renovate[bot]" },
+            head: { sha: "abc123" },
+            requested_reviewers: [{ login: "coderabbitai[bot]" }],
+          }),
+        );
+        return;
+      }
+      if (request.method === "GET" && url.pathname === `${pull}/reviews`) {
+        response.end(
+          JSON.stringify([
+            {
+              user: { login: "coderabbitai[bot]" },
+              state: "APPROVED",
+              submitted_at: "2026-12-03T00:00:00Z",
+              commit_id: "def456",
+            },
+          ]),
+        );
+        return;
+      }
+      if (
+        request.method === "POST" &&
+        url.pathname === `${pull}/requested_reviewers`
+      ) {
+        response.statusCode = 201;
+        response.end("{}");
+        return;
+      }
+      if (
+        request.method === "POST" &&
+        url.pathname === "/repos/acme/widgets/check-runs"
+      ) {
+        response.statusCode = 201;
+        response.end("{}");
+        return;
+      }
+      response.statusCode = 500;
+      response.end("{}");
+    });
+    servers.push(server);
+    const url = await new Promise<string>((resolve) => {
+      server.listen(0, "127.0.0.1", () => {
+        const address = server.address();
+        if (address === null || typeof address === "string") {
+          throw new Error("The test server has no port.");
+        }
+        resolve(`http://127.0.0.1:${address.port}`);
+      });
+    });
+    const github = createGitHub({
+      apiUrl: url,
+      token: "workflow-token",
+      owner: "acme",
+      repo: "widgets",
+      number: 7,
+    });
+
+    const pullRequest = await github.getPullRequest();
+    const result = await run({
+      configurationText: `
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+  - priority: 2
+    reviewers:
+      - login: dee
+`,
+      pullRequest,
+      github,
+    });
+
+    expect(pullRequest.authorLogin).toBe("renovate[bot]");
+    expect(pullRequest.requestedReviewers).toEqual(["coderabbitai[bot]"]);
+    expect(pullRequest.reviews).toEqual([
+      {
+        login: "coderabbitai[bot]",
+        state: "APPROVED",
+        submittedAt: "2026-12-03T00:00:00Z",
+        commitId: "def456",
+      },
+    ]);
+    expect(result).toMatchObject({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "No code owner has approved.",
+      requested: ["ann"],
+    });
+  });
+
+  it("rejects a review that has no commit id", async () => {
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      response.setHeader("content-type", "application/json");
+      const pull = "/repos/acme/widgets/pulls/1";
+      if (request.method === "GET" && url.pathname === pull) {
+        response.end(
+          JSON.stringify({
+            number: 1,
+            draft: false,
+            user: { login: "zed" },
+            head: { sha: "abc123" },
+            requested_reviewers: [],
+          }),
+        );
+        return;
+      }
+      if (request.method === "GET" && url.pathname === `${pull}/reviews`) {
+        response.end(
+          JSON.stringify([
+            {
+              user: { login: "ann" },
+              state: "APPROVED",
+              submitted_at: "2026-12-02T00:00:00Z",
+              commit_id: null,
+            },
+          ]),
+        );
+        return;
+      }
+      response.statusCode = 500;
+      response.end("{}");
+    });
+    servers.push(server);
+    const url = await new Promise<string>((resolve) => {
+      server.listen(0, "127.0.0.1", () => {
+        const address = server.address();
+        if (address === null || typeof address === "string") {
+          throw new Error("The test server has no port.");
+        }
+        resolve(`http://127.0.0.1:${address.port}`);
+      });
+    });
+    const github = createGitHub({
+      apiUrl: url,
+      token: "workflow-token",
+      owner: "acme",
+      repo: "widgets",
+      number: 1,
+    });
+
+    await expect(github.getPullRequest()).rejects.toThrow(
+      "A review is missing commit_id.",
+    );
   });
 });

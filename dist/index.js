@@ -17385,9 +17385,15 @@ function info(message) {
 }
 
 // src/domain.ts
-const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const HUMAN_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const BOT_SUFFIX = "[bot]";
 function isLogin(input) {
-	return LOGIN_PATTERN.test(input);
+	return HUMAN_LOGIN_PATTERN.test(input);
+}
+function isAccountLogin(input) {
+	if (isLogin(input)) return true;
+	if (!input.endsWith(BOT_SUFFIX)) return false;
+	return isLogin(input.slice(0, -5));
 }
 function sameLogin(left, right) {
 	return left.toLowerCase() === right.toLowerCase();
@@ -20969,7 +20975,7 @@ function isRecord(value) {
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
 function readLogin(value, label) {
-	if (typeof value !== "string" || !isLogin(value)) throw new Error(`${label} is not a GitHub username.`);
+	if (typeof value !== "string" || !isAccountLogin(value)) throw new Error(`${label} is not a GitHub username.`);
 	return value;
 }
 function readReviews(value) {
@@ -20983,10 +20989,13 @@ function readReviews(value) {
 		const submittedAt = entry.submitted_at;
 		if (typeof state !== "string" || !isReviewState(state)) continue;
 		if (typeof submittedAt !== "string" || submittedAt.length === 0) throw new Error("A review is missing submitted_at.");
+		const commitId = entry.commit_id;
+		if (typeof commitId !== "string" || commitId.length === 0) throw new Error("A review is missing commit_id.");
 		reviews.push({
 			login: readLogin(entry.user.login, "A review login"),
 			state,
-			submittedAt
+			submittedAt,
+			commitId
 		});
 	}
 	return reviews;

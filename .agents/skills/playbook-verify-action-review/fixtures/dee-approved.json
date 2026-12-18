@@ -8,12 +8,14 @@
     {
       "login": "ann",
       "state": "APPROVED",
-      "submittedAt": "2026-12-01T00:00:00Z"
+      "submittedAt": "2026-12-01T00:00:00Z",
+      "commitId": "abc123"
     },
     {
       "login": "dee",
       "state": "APPROVED",
-      "submittedAt": "2026-12-02T00:00:00Z"
+      "submittedAt": "2026-12-02T00:00:00Z",
+      "commitId": "def456"
     }
   ]
 }

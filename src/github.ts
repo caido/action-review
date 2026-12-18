@@ -1,12 +1,12 @@
 import { getOctokit } from "@actions/github";
 
 import {
+  type AccountLogin,
   type CheckPublication,
   type GitHub,
-  type Login,
   type PullRequest,
   type SubmittedReview,
-  isLogin,
+  isAccountLogin,
   isReviewState,
 } from "./domain.js";
 import { isRecord } from "./record.js";
@@ -14,8 +14,8 @@ import { isRecord } from "./record.js";
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
 
-function readLogin(value: unknown, label: string): Login {
-  if (typeof value !== "string" || !isLogin(value)) {
+function readLogin(value: unknown, label: string): AccountLogin {
+  if (typeof value !== "string" || !isAccountLogin(value)) {
     throw new Error(`${label} is not a GitHub username.`);
   }
   return value;
@@ -38,10 +38,15 @@ function readReviews(value: unknown): SubmittedReview[] {
     if (typeof submittedAt !== "string" || submittedAt.length === 0) {
       throw new Error("A review is missing submitted_at.");
     }
+    const commitId = entry.commit_id;
+    if (typeof commitId !== "string" || commitId.length === 0) {
+      throw new Error("A review is missing commit_id.");
+    }
     reviews.push({
       login: readLogin(entry.user.login, "A review login"),
       state,
       submittedAt,
+      commitId,
     });
   }
   return reviews;

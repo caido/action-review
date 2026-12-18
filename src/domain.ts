@@ -1,12 +1,20 @@
-export type Login = string & { readonly __brand: "Login" };
+export type AccountLogin = string & { readonly __brand: "AccountLogin" };
+export type Login = AccountLogin & { readonly __human: "Login" };
 
-const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const HUMAN_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const BOT_SUFFIX = "[bot]";
 
 export function isLogin(input: string): input is Login {
-  return LOGIN_PATTERN.test(input);
+  return HUMAN_LOGIN_PATTERN.test(input);
 }
 
-export function sameLogin(left: Login, right: Login): boolean {
+export function isAccountLogin(input: string): input is AccountLogin {
+  if (isLogin(input)) return true;
+  if (!input.endsWith(BOT_SUFFIX)) return false;
+  return isLogin(input.slice(0, -BOT_SUFFIX.length));
+}
+
+export function sameLogin(left: AccountLogin, right: AccountLogin): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
 
@@ -44,17 +52,18 @@ export function isReviewState(input: string): input is ReviewState {
 }
 
 export type SubmittedReview = {
-  readonly login: Login;
+  readonly login: AccountLogin;
   readonly state: ReviewState;
   readonly submittedAt: string;
+  readonly commitId: string;
 };
 
 export type PullRequest = {
   readonly number: number;
   readonly draft: boolean;
-  readonly authorLogin: Login;
+  readonly authorLogin: AccountLogin;
   readonly headSha: string;
-  readonly requestedReviewers: readonly Login[];
+  readonly requestedReviewers: readonly AccountLogin[];
   readonly reviews: readonly SubmittedReview[];
 };
 

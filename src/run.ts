@@ -3,6 +3,7 @@ import {
   CHECK_NAME,
   FAILURE_SUMMARY,
   SUCCESS_SUMMARY,
+  type AccountLogin,
   type CheckConclusion,
   type Config,
   type GitHub,
@@ -25,7 +26,7 @@ function lastGroup(groups: readonly [Group, ...Group[]]): Group {
 
 function hasApproved(
   reviews: readonly SubmittedReview[],
-  login: Login,
+  login: AccountLogin,
 ): boolean {
   const matching = reviews.flatMap((review, index) =>
     sameLogin(review.login, login) ? [{ review, index }] : [],
@@ -60,7 +61,7 @@ function hasApproved(
 function reviewerForStage(
   group: Group,
   pullRequestNumber: number,
-  authorLogin: Login,
+  authorLogin: AccountLogin,
 ): Reviewer | undefined {
   const count = group.reviewers.length;
   if (count === 0) return undefined;

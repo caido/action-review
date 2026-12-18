@@ -11,6 +11,7 @@ type Review = {
   readonly login: string;
   readonly state: string;
   readonly submittedAt: string;
+  readonly commitId: string;
 };
 
 type Fixture = {
@@ -64,10 +65,14 @@ function readReviews(value: unknown): Review[] {
     ) {
       throw new Error("A review submittedAt is missing.");
     }
+    if (typeof entry.commitId !== "string" || entry.commitId.length === 0) {
+      throw new Error("A review commitId is missing.");
+    }
     return {
       login: entry.login,
       state: entry.state,
       submittedAt: entry.submittedAt,
+      commitId: entry.commitId,
     };
   });
 }
@@ -185,6 +190,7 @@ const server = createServer((request, response) => {
               user: { login: review.login },
               state: review.state,
               submitted_at: review.submittedAt,
+              commit_id: review.commitId,
             }));
           send(response, 200, slice);
           return;
