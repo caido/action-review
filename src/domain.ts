@@ -8,10 +8,16 @@ export function isLogin(input: string): input is Login {
   return HUMAN_LOGIN_PATTERN.test(input);
 }
 
-export function isAccountLogin(input: string): input is AccountLogin {
-  if (isLogin(input)) return true;
+export type BotLogin = AccountLogin & { readonly __bot: "BotLogin" };
+
+export function isBotLogin(input: string): input is BotLogin {
   if (!input.endsWith(BOT_SUFFIX)) return false;
-  return isLogin(input.slice(0, -BOT_SUFFIX.length));
+  const name = input.slice(0, -BOT_SUFFIX.length);
+  return isLogin(name);
+}
+
+export function isAccountLogin(input: string): input is AccountLogin {
+  return isLogin(input) || isBotLogin(input);
 }
 
 export function sameLogin(left: AccountLogin, right: AccountLogin): boolean {
@@ -29,6 +35,7 @@ export type Group = {
 
 export type Config = {
   readonly groups: readonly [Group, ...Group[]];
+  readonly bots: readonly BotLogin[];
 };
 
 export type ReviewState =
@@ -98,5 +105,13 @@ export type RunResult =
       readonly message: string;
     };
 
-export const FAILURE_SUMMARY = "No code owner has approved.";
-export const SUCCESS_SUMMARY = "A code owner has approved.";
+export const FAILURE_SUMMARY = "No code owner has approved the head commit.";
+export const SUCCESS_SUMMARY = "A code owner has approved the head commit.";
+export const FALLBACK_FAILURE_SUMMARY =
+  "The next lower-priority group has not approved the head commit.";
+export const FALLBACK_SUCCESS_SUMMARY =
+  "The next lower-priority group has approved the head commit.";
+export const BOT_SUCCESS_SUMMARY =
+  "A code owner and the required bots have approved the head commit.";
+export const FALLBACK_BOT_SUCCESS_SUMMARY =
+  "The next lower-priority group and the required bots have approved the head commit.";

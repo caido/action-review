@@ -38,7 +38,7 @@ cp "${SKILL}/fixtures/ann-approved.json" "${EVIDENCE}/fixture.json"
   --label "next"
 test "$(cat "${EVIDENCE}/next-stage/next.exit")" = "1"
 grep -q "Requested dee." "${EVIDENCE}/next-stage/next.stdout"
-grep -q "No code owner has approved." "${EVIDENCE}/next-stage/next.stdout"
+grep -q "No code owner has approved the head commit." "${EVIDENCE}/next-stage/next.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/next-stage.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ```

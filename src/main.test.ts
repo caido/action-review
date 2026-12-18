@@ -38,6 +38,9 @@ describe("README", () => {
   it("documents the configuration and the workflow permissions", () => {
     const readme = readFileSync("README.md", "utf8");
 
+    expect(readme).toContain("bots:");
+    expect(readme).toContain("coderabbitai[bot]");
+    expect(readme).toContain("head commit");
     expect(readme).toContain("groups:");
     expect(readme).toContain("priority:");
     expect(readme).toContain("login:");
@@ -246,7 +249,7 @@ groups:
       conclusion: "failure",
       output: {
         title: "action-review",
-        summary: "No code owner has approved.",
+        summary: "No code owner has approved the head commit.",
       },
     });
     expect(hits.every((hit) => !hit.path.includes("dismiss"))).toBe(true);
@@ -393,12 +396,12 @@ groups:
     expect(result).toMatchObject({
       kind: "completed",
       conclusion: "failure",
-      summary: "No code owner has approved.",
+      summary: "No code owner has approved the head commit.",
       requested: ["ann"],
     });
   });
 
-  it("keeps a code owner approval when GitHub has no commit id", async () => {
+  it("does not pass a code owner approval when GitHub has no commit id", async () => {
     const url = await servePull({
       number: 1,
       author: "zed",
@@ -442,8 +445,8 @@ groups:
     ]);
     expect(result).toMatchObject({
       kind: "completed",
-      conclusion: "success",
-      summary: "A code owner has approved.",
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
     });
   });
 

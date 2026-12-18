@@ -17390,10 +17390,12 @@ const BOT_SUFFIX = "[bot]";
 function isLogin(input) {
 	return HUMAN_LOGIN_PATTERN.test(input);
 }
-function isAccountLogin(input) {
-	if (isLogin(input)) return true;
+function isBotLogin(input) {
 	if (!input.endsWith(BOT_SUFFIX)) return false;
 	return isLogin(input.slice(0, -5));
+}
+function isAccountLogin(input) {
+	return isLogin(input) || isBotLogin(input);
 }
 function sameLogin(left, right) {
 	return left.toLowerCase() === right.toLowerCase();
@@ -17409,8 +17411,12 @@ function isReviewState(input) {
 	}
 }
 const CHECK_NAME = "action-review";
-const FAILURE_SUMMARY = "No code owner has approved.";
-const SUCCESS_SUMMARY = "A code owner has approved.";
+const FAILURE_SUMMARY = "No code owner has approved the head commit.";
+const SUCCESS_SUMMARY = "A code owner has approved the head commit.";
+const FALLBACK_FAILURE_SUMMARY = "The next lower-priority group has not approved the head commit.";
+const FALLBACK_SUCCESS_SUMMARY = "The next lower-priority group has approved the head commit.";
+const BOT_SUCCESS_SUMMARY = "A code owner and the required bots have approved the head commit.";
+const FALLBACK_BOT_SUCCESS_SUMMARY = "The next lower-priority group and the required bots have approved the head commit.";
 
 // node_modules/.pnpm/@actions+github@9.1.1/node_modules/@actions/github/lib/context.js
 var Context = class {
@@ -27820,6 +27826,21 @@ function parseGroup(value, path) {
 function isGroup(value) {
 	return !("kind" in value);
 }
+function parseBots(value) {
+	if (value === void 0) return [];
+	if (!Array.isArray(value)) return error("bots must be a list of bot logins.");
+	const bots = [];
+	for (let index = 0; index < value.length; index += 1) {
+		const entry = value[index];
+		if (typeof entry !== "string" || !isBotLogin(entry)) return error(`bots[${index}] must be a bot login.`);
+		if (bots.some((login) => sameLogin(login, entry))) return error(`bots lists ${entry} more than once.`);
+		bots.push(entry);
+	}
+	return bots;
+}
+function isBotList(value) {
+	return Array.isArray(value);
+}
 function parseConfig(text) {
 	let document;
 	try {
@@ -27828,7 +27849,7 @@ function parseConfig(text) {
 		return error(`The configuration is not valid YAML. ${caught instanceof Error ? caught.message : "invalid YAML"}`);
 	}
 	if (!isRecord(document)) return error("The configuration must be a YAML object.");
-	const extra = unexpectedKey(document, ["groups"]);
+	const extra = unexpectedKey(document, ["groups", "bots"]);
 	if (extra !== void 0) return error(`The configuration has unknown field ${extra}.`);
 	if (!Array.isArray(document.groups) || document.groups.length === 0) return error("groups must be a non-empty list of stages.");
 	const groups = [];
@@ -27850,9 +27871,14 @@ function parseConfig(text) {
 	groups.sort((left, right) => left.priority - right.priority);
 	const [first, ...rest] = groups;
 	if (first === void 0) return error("groups must be a non-empty list of stages.");
+	const bots = parseBots(document.bots);
+	if (!isBotList(bots)) return bots;
 	return {
 		kind: "config",
-		config: { groups: [first, ...rest] }
+		config: {
+			groups: [first, ...rest],
+			bots
+		}
 	};
 }
 
@@ -27862,7 +27888,7 @@ function lastGroup(groups) {
 	if (group === void 0) throw new Error("The configuration has no groups.");
 	return group;
 }
-function hasApproved(reviews, login) {
+function hasApproved(reviews, login, headSha) {
 	const matching = reviews.flatMap((review, index) => sameLogin(review.login, login) ? [{
 		review,
 		index
@@ -27875,7 +27901,7 @@ function hasApproved(reviews, login) {
 	let approved = false;
 	for (const entry of matching) switch (entry.review.state) {
 		case "APPROVED":
-			approved = true;
+			if (headSha === void 0 || entry.review.commitId === headSha) approved = true;
 			break;
 		case "CHANGES_REQUESTED":
 		case "DISMISSED":
@@ -27904,11 +27930,21 @@ function isStageFinished(group, pullRequest) {
 	if (reviewer === void 0) return false;
 	return hasApproved(pullRequest.reviews, reviewer.login);
 }
-function isCodeOwnerApproved(config, pullRequest) {
-	return lastGroup(config.groups).reviewers.some((reviewer) => {
-		if (sameLogin(reviewer.login, pullRequest.authorLogin)) return false;
-		return hasApproved(pullRequest.reviews, reviewer.login);
-	});
+function getApprovingLogins(config, authorLogin) {
+	const highestFirst = [...config.groups].reverse();
+	const top = highestFirst[0];
+	if (top === void 0) return [];
+	const others = (group) => group.reviewers.flatMap((reviewer) => sameLogin(reviewer.login, authorLogin) ? [] : [reviewer.login]);
+	const topOthers = others(top);
+	if (topOthers.length > 0) return topOthers;
+	for (const group of highestFirst.slice(1)) {
+		const logins = others(group);
+		if (logins.length > 0) return logins;
+	}
+	return [];
+}
+function isFallbackGroup(config, authorLogin) {
+	return lastGroup(config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, authorLogin)) && getApprovingLogins(config, authorLogin).length > 0;
 }
 function buildReviewerRequests(config, pullRequest) {
 	if (pullRequest.draft) return {
@@ -27921,10 +27957,14 @@ function buildReviewerRequests(config, pullRequest) {
 		if (!config.groups.slice(0, index).every((stage) => isStageFinished(stage, pullRequest))) break;
 		if (isStageFinished(group, pullRequest)) continue;
 		const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
-		if (reviewer === void 0) return {
-			kind: "error",
-			message: `Stage ${index + 1} has no reviewer who is not the pull request author.`
-		};
+		if (reviewer === void 0) {
+			const approvers = getApprovingLogins(config, pullRequest.authorLogin);
+			if (index === config.groups.length - 1 && approvers.length > 0) break;
+			return {
+				kind: "error",
+				message: `Stage ${index + 1} has no reviewer who is not the pull request author.`
+			};
+		}
 		if (pullRequest.requestedReviewers.some((login) => sameLogin(login, reviewer.login)) || hasApproved(pullRequest.reviews, reviewer.login)) return {
 			kind: "request",
 			reviewers: []
@@ -27939,14 +27979,40 @@ function buildReviewerRequests(config, pullRequest) {
 		reviewers: []
 	};
 }
-function conclusionFor(config, pullRequest) {
-	if (isCodeOwnerApproved(config, pullRequest)) return {
-		conclusion: "success",
-		summary: SUCCESS_SUMMARY
+function buildBotFailureSummary(logins) {
+	const verb = logins.length === 1 ? "has" : "have";
+	return `${logins.join(", ")} ${verb} not approved the head commit.`;
+}
+function buildConclusion(config, pullRequest) {
+	const headSha = pullRequest.headSha;
+	const humanApproved = getApprovingLogins(config, pullRequest.authorLogin).some((login) => hasApproved(pullRequest.reviews, login, headSha));
+	const missingBots = config.bots.filter((login) => !hasApproved(pullRequest.reviews, login, headSha));
+	const fallback = isFallbackGroup(config, pullRequest.authorLogin);
+	if (humanApproved && missingBots.length === 0) {
+		if (fallback && config.bots.length > 0) return {
+			conclusion: "success",
+			summary: FALLBACK_BOT_SUCCESS_SUMMARY
+		};
+		if (fallback) return {
+			conclusion: "success",
+			summary: FALLBACK_SUCCESS_SUMMARY
+		};
+		if (config.bots.length > 0) return {
+			conclusion: "success",
+			summary: BOT_SUCCESS_SUMMARY
+		};
+		return {
+			conclusion: "success",
+			summary: SUCCESS_SUMMARY
+		};
+	}
+	if (!humanApproved) return {
+		conclusion: "failure",
+		summary: fallback ? FALLBACK_FAILURE_SUMMARY : FAILURE_SUMMARY
 	};
 	return {
 		conclusion: "failure",
-		summary: FAILURE_SUMMARY
+		summary: buildBotFailureSummary(missingBots)
 	};
 }
 async function run(input) {
@@ -27971,7 +28037,7 @@ async function run(input) {
 	};
 	const planned = buildReviewerRequests(parsed.config, input.pullRequest);
 	if (planned.kind === "error") {
-		const check = conclusionFor(parsed.config, input.pullRequest);
+		const check = buildConclusion(parsed.config, input.pullRequest);
 		if (check.conclusion === "success") {
 			await publish(check.conclusion, check.summary);
 			return {
@@ -27985,7 +28051,7 @@ async function run(input) {
 		return planned;
 	}
 	if (planned.reviewers.length > 0) await input.github.requestReviewers({ reviewers: planned.reviewers });
-	const outcome = conclusionFor(parsed.config, input.pullRequest);
+	const outcome = buildConclusion(parsed.config, input.pullRequest);
 	await publish(outcome.conclusion, outcome.summary);
 	return {
 		kind: "completed",

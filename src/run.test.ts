@@ -41,6 +41,7 @@ function createPullRequest(
     readonly number?: number;
     readonly draft?: boolean;
     readonly authorLogin?: string;
+    readonly headSha?: string;
     readonly requestedReviewers?: readonly string[];
     readonly reviews?: readonly SubmittedReview[];
   } = {},
@@ -49,7 +50,7 @@ function createPullRequest(
     number: input.number ?? 1,
     draft: input.draft ?? false,
     authorLogin: accountLogin(input.authorLogin ?? "zed"),
-    headSha: "abc123",
+    headSha: input.headSha ?? "abc123",
     requestedReviewers: (input.requestedReviewers ?? []).map(accountLogin),
     reviews: input.reviews ?? [],
   };
@@ -94,6 +95,9 @@ function createHistory(initial: PullRequest) {
     addReview(review: SubmittedReview) {
       current = { ...current, reviews: [...current.reviews, review] };
     },
+    setHead(headSha: string) {
+      current = { ...current, headSha };
+    },
   };
 }
 
@@ -114,7 +118,7 @@ describe("staged reviewer requests", () => {
     expect(result).toEqual({
       kind: "completed",
       conclusion: "failure",
-      summary: "No code owner has approved.",
+      summary: "No code owner has approved the head commit.",
       requested: [login("ann")],
     });
     expect(history.requestCalls).toEqual([[login("ann")]]);
@@ -124,7 +128,7 @@ describe("staged reviewer requests", () => {
         headSha: "abc123",
         conclusion: "failure",
         title: "action-review",
-        summary: "No code owner has approved.",
+        summary: "No code owner has approved the head commit.",
       },
     ]);
   });
@@ -168,7 +172,7 @@ describe("staged reviewer requests", () => {
       name: "action-review",
       conclusion: "failure",
     });
-    expect(failures).toEqual(["No code owner has approved."]);
+    expect(failures).toEqual(["No code owner has approved the head commit."]);
 
     history.addReview({
       login: login("ann"),
@@ -199,13 +203,13 @@ describe("staged reviewer requests", () => {
 
     expect(approved).toMatchObject({
       conclusion: "success",
-      summary: "A code owner has approved.",
+      summary: "A code owner has approved the head commit.",
       requested: [],
     });
     expect(history.checks.at(-1)).toMatchObject({
       name: "action-review",
       conclusion: "success",
-      summary: "A code owner has approved.",
+      summary: "A code owner has approved the head commit.",
     });
     expect(afterApproval).toEqual([]);
   });
@@ -397,14 +401,14 @@ groups:
     expect(result).toEqual({
       kind: "completed",
       conclusion: "success",
-      summary: "A code owner has approved.",
+      summary: "A code owner has approved the head commit.",
       requested: [],
     });
     expect(history.requestCalls).toEqual([]);
     expect(history.checks.at(-1)).toMatchObject({
       name: "action-review",
       conclusion: "success",
-      summary: "A code owner has approved.",
+      summary: "A code owner has approved the head commit.",
     });
   });
 
@@ -529,10 +533,496 @@ groups:
     });
     expect(approved).toMatchObject({
       conclusion: "success",
-      summary: "A code owner has approved.",
+      summary: "A code owner has approved the head commit.",
       requested: [],
     });
     expect(history.requestCalls).toEqual([[login("dee")]]);
+  });
+
+  it("does not pass an approval submitted on an earlier commit", async () => {
+    const history = createHistory(createPullRequest());
+    const text = `
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.setHead("def456");
+    const pushed = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(approved).toMatchObject({
+      conclusion: "success",
+      summary: "A code owner has approved the head commit.",
+    });
+    expect(pushed).toMatchObject({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
+    });
+  });
+
+  it("keeps a head approval when a later approval targets an earlier commit", async () => {
+    const history = createHistory(createPullRequest({ headSha: "def456" }));
+    const text = `
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "def456",
+    });
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+
+    const result = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(result).toMatchObject({
+      conclusion: "success",
+      summary: "A code owner has approved the head commit.",
+    });
+  });
+
+  it("clears a head approval when that code owner requests changes", async () => {
+    const history = createHistory(createPullRequest());
+    const text = `
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+    history.addReview({
+      login: login("dee"),
+      state: "CHANGES_REQUESTED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+
+    const result = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(result).toMatchObject({
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
+    });
+  });
+
+  it("fails when a required bot has no APPROVED review on the head commit", async () => {
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`;
+    const cases: readonly SubmittedReview[][] = [
+      [],
+      [
+        {
+          login: accountLogin("coderabbitai[bot]"),
+          state: "COMMENTED",
+          submittedAt: "2026-12-02T00:00:00Z",
+          commitId: "abc123",
+        },
+      ],
+      [
+        {
+          login: accountLogin("coderabbitai[bot]"),
+          state: "APPROVED",
+          submittedAt: "2026-12-02T00:00:00Z",
+          commitId: "old123",
+        },
+      ],
+    ];
+
+    const results = await Promise.all(
+      cases.map((reviews) => {
+        const history = createHistory(createPullRequest({ reviews }));
+        history.addReview({
+          login: login("dee"),
+          state: "APPROVED",
+          submittedAt: "2026-12-01T00:00:00Z",
+          commitId: "abc123",
+        });
+        return run({
+          configurationText: text,
+          pullRequest: history.pullRequest(),
+          github: history.github,
+        });
+      }),
+    );
+
+    expect(results).toEqual([
+      {
+        kind: "completed",
+        conclusion: "failure",
+        summary: "coderabbitai[bot] has not approved the head commit.",
+        requested: [],
+      },
+      {
+        kind: "completed",
+        conclusion: "failure",
+        summary: "coderabbitai[bot] has not approved the head commit.",
+        requested: [],
+      },
+      {
+        kind: "completed",
+        conclusion: "failure",
+        summary: "coderabbitai[bot] has not approved the head commit.",
+        requested: [],
+      },
+    ]);
+  });
+
+  it("passes when the code owner and every required bot approved the head commit", async () => {
+    const history = createHistory(createPullRequest());
+    const text = `
+bots:
+  - coderabbitai[bot]
+  - dependabot[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+
+    const oneMissing = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: accountLogin("dependabot[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-03T00:00:00Z",
+      commitId: "abc123",
+    });
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(oneMissing).toMatchObject({
+      conclusion: "failure",
+      summary: "dependabot[bot] has not approved the head commit.",
+    });
+    expect(approved).toMatchObject({
+      conclusion: "success",
+      summary:
+        "A code owner and the required bots have approved the head commit.",
+    });
+  });
+
+  it("passes from the next lower-priority group when the author is the only code owner", async () => {
+    const history = createHistory(createPullRequest({ authorLogin: "dee" }));
+    const text = `
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+  - priority: 2
+    reviewers:
+      - login: cie
+  - priority: 3
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: login("ann"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+    const lower = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("cie"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "old123",
+    });
+    const stale = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("cie"),
+      state: "APPROVED",
+      submittedAt: "2026-12-03T00:00:00Z",
+      commitId: "abc123",
+    });
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(lower).toMatchObject({
+      kind: "completed",
+      conclusion: "failure",
+      summary:
+        "The next lower-priority group has not approved the head commit.",
+    });
+    expect(stale).toMatchObject({
+      kind: "completed",
+      conclusion: "failure",
+      summary:
+        "The next lower-priority group has not approved the head commit.",
+    });
+    expect(approved).toMatchObject({
+      kind: "completed",
+      conclusion: "success",
+      summary: "The next lower-priority group has approved the head commit.",
+      requested: [],
+    });
+  });
+
+  it("does not fall back when the top group has a member other than the author", async () => {
+    const history = createHistory(createPullRequest({ authorLogin: "dee" }));
+    const text = `
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+  - priority: 2
+    reviewers:
+      - login: dee
+      - login: eve
+`;
+    history.addReview({
+      login: login("ann"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+    const lower = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("eve"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(lower).toMatchObject({
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
+    });
+    expect(approved).toMatchObject({
+      conclusion: "success",
+      summary: "A code owner has approved the head commit.",
+    });
+  });
+
+  it("uses the same head rule for a Renovate author and a required bot", async () => {
+    const history = createHistory(
+      createPullRequest({ authorLogin: "renovate[bot]" }),
+    );
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "old123",
+    });
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    const stale = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-03T00:00:00Z",
+      commitId: "abc123",
+    });
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(stale).toMatchObject({
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
+    });
+    expect(approved).toMatchObject({
+      conclusion: "success",
+      summary:
+        "A code owner and the required bots have approved the head commit.",
+    });
+  });
+
+  it("treats an AI agent author as the pull request author", async () => {
+    const history = createHistory(
+      createPullRequest({ authorLogin: "Corb3nik" }),
+    );
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+  - priority: 2
+    reviewers:
+      - login: Corb3nik
+`;
+    history.addReview({
+      login: login("Corb3nik"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    const own = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("ann"),
+      state: "APPROVED",
+      submittedAt: "2026-12-03T00:00:00Z",
+      commitId: "abc123",
+    });
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(own).toMatchObject({
+      kind: "completed",
+      conclusion: "failure",
+      summary:
+        "The next lower-priority group has not approved the head commit.",
+    });
+    expect(approved).toMatchObject({
+      kind: "completed",
+      conclusion: "success",
+      summary:
+        "The next lower-priority group and the required bots have approved the head commit.",
+    });
+  });
+
+  it("rejects a human login and a repeated bot login in bots", async () => {
+    const history = createHistory(createPullRequest());
+    const human = await run({
+      configurationText: `
+bots:
+  - dee
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    const repeated = await run({
+      configurationText: `
+bots:
+  - coderabbitai[bot]
+  - CodeRabbitAI[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(human).toEqual({
+      kind: "error",
+      message: "bots[0] must be a bot login.",
+    });
+    expect(repeated).toEqual({
+      kind: "error",
+      message: "bots lists CodeRabbitAI[bot] more than once.",
+    });
+    expect(history.checks).toEqual([]);
   });
 
   it("rejects a bot login listed in a group", async () => {
@@ -568,18 +1058,18 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "def456",
+      commitId: "abc123",
     });
     const approved = await requestCurrentStage(history);
 
     expect(waiting).toMatchObject({
       conclusion: "failure",
-      summary: "No code owner has approved.",
+      summary: "No code owner has approved the head commit.",
       requested: [login("ann")],
     });
     expect(approved).toMatchObject({
       conclusion: "success",
-      summary: "A code owner has approved.",
+      summary: "A code owner has approved the head commit.",
       requested: [],
     });
   });

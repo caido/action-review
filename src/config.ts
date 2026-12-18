@@ -1,10 +1,12 @@
 import { parse } from "yaml";
 
 import {
+  type BotLogin,
   type Config,
   type Group,
   type Login,
   type Reviewer,
+  isBotLogin,
   isLogin,
   sameLogin,
 } from "./domain.js";
@@ -87,6 +89,29 @@ function isGroup(value: Group | ParseResult): value is Group {
   return !("kind" in value);
 }
 
+function parseBots(value: unknown): BotLogin[] | ParseResult {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    return error("bots must be a list of bot logins.");
+  }
+  const bots: BotLogin[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    const entry = value[index];
+    if (typeof entry !== "string" || !isBotLogin(entry)) {
+      return error(`bots[${index}] must be a bot login.`);
+    }
+    if (bots.some((login) => sameLogin(login, entry))) {
+      return error(`bots lists ${entry} more than once.`);
+    }
+    bots.push(entry);
+  }
+  return bots;
+}
+
+function isBotList(value: BotLogin[] | ParseResult): value is BotLogin[] {
+  return Array.isArray(value);
+}
+
 export function parseConfig(text: string): ParseResult {
   let document: unknown;
   try {
@@ -98,7 +123,7 @@ export function parseConfig(text: string): ParseResult {
   if (!isRecord(document)) {
     return error("The configuration must be a YAML object.");
   }
-  const extra = unexpectedKey(document, ["groups"]);
+  const extra = unexpectedKey(document, ["groups", "bots"]);
   if (extra !== undefined) {
     return error(`The configuration has unknown field ${extra}.`);
   }
@@ -132,6 +157,8 @@ export function parseConfig(text: string): ParseResult {
   if (first === undefined) {
     return error("groups must be a non-empty list of stages.");
   }
-  const config: Config = { groups: [first, ...rest] };
+  const bots = parseBots(document.bots);
+  if (!isBotList(bots)) return bots;
+  const config: Config = { groups: [first, ...rest], bots };
   return { kind: "config", config };
 }

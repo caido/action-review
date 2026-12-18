@@ -1,16 +1,18 @@
 # Pass the code owner check
 
-The `action-review` check fails until a code owner approves. The action publishes that check and exits non-zero until then.
+The `action-review` check fails until a code owner approves the head commit. The action publishes that check and exits non-zero until then.
 
 ## Sub-features
 
 - `waiting` fails while `dee` is requested and has not approved.
-- `approved` passes after `dee` approves and does not request another username.
+- `approved` passes after `dee` approves the head commit and does not request another username.
+- `stale` fails when `dee` approved an earlier commit.
 
 ## How to get to it (user POV)
 
-- Look at the `action-review` check before a code owner approves.
-- Approve the pull request as a code owner.
+- Look at the `action-review` check before a code owner approves the head commit.
+- Approve the current head commit as a code owner.
+- Approve an earlier commit and leave the head commit without that approval.
 
 ## Driving it with fake-github
 
@@ -38,11 +40,11 @@ cp "${SKILL}/fixtures/dee-requested.json" "${EVIDENCE}/fixture.json"
   --evidence "${EVIDENCE}/code-owner" \
   --label "waiting"
 test "$(cat "${EVIDENCE}/code-owner/waiting.exit")" = "1"
-grep -q "No code owner has approved." "${EVIDENCE}/code-owner/waiting.stdout"
+grep -q "No code owner has approved the head commit." "${EVIDENCE}/code-owner/waiting.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/code-owner-waiting.json"
 ```
 
-- **Approved.** Copy `fixtures/dee-approved.json`. The exit code is 0, stdout contains `A code owner has approved.`, and the log matches `fixtures/expected/code-owner-approved.json`.
+- **Approved.** Copy `fixtures/dee-approved.json`. The exit code is 0, stdout contains `A code owner has approved the head commit.`, and the log matches `fixtures/expected/code-owner-approved.json`.
 
 ```bash
 set -euo pipefail
@@ -57,8 +59,28 @@ cp "${SKILL}/fixtures/dee-approved.json" "${EVIDENCE}/fixture.json"
   --evidence "${EVIDENCE}/code-owner" \
   --label "approved"
 test "$(cat "${EVIDENCE}/code-owner/approved.exit")" = "0"
-grep -q "A code owner has approved." "${EVIDENCE}/code-owner/approved.stdout"
+grep -q "A code owner has approved the head commit." "${EVIDENCE}/code-owner/approved.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/code-owner-approved.json"
+cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
+```
+
+- **Stale.** Copy `fixtures/dee-stale.json`. The exit code is 1, stdout contains `No code owner has approved the head commit.`, and the log matches `fixtures/expected/code-owner-stale.json`.
+
+```bash
+set -euo pipefail
+SKILL=".agents/skills/playbook-verify-action-review"
+EVIDENCE="${SKILL}/evidence"
+NODE="$(mise which node)"
+cp "${SKILL}/fixtures/dee-stale.json" "${EVIDENCE}/fixture.json"
+: > "${EVIDENCE}/requests.jsonl"
+"${SKILL}/scripts/run-action.sh" \
+  --api-url "http://127.0.0.1:41731" \
+  --workspace "${EVIDENCE}/code-owner/scratch" \
+  --evidence "${EVIDENCE}/code-owner" \
+  --label "stale"
+test "$(cat "${EVIDENCE}/code-owner/stale.exit")" = "1"
+grep -q "No code owner has approved the head commit." "${EVIDENCE}/code-owner/stale.stdout"
+"${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/code-owner-stale.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ```
 
