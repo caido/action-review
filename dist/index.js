@@ -17385,9 +17385,15 @@ function info(message) {
 }
 
 // src/domain.ts
-const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const HUMAN_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const BOT_SUFFIX = "[bot]";
 function isLogin(input) {
-	return LOGIN_PATTERN.test(input);
+	return HUMAN_LOGIN_PATTERN.test(input);
+}
+function isAccountLogin(input) {
+	if (isLogin(input)) return true;
+	if (!input.endsWith(BOT_SUFFIX)) return false;
+	return isLogin(input.slice(0, -5));
 }
 function sameLogin(left, right) {
 	return left.toLowerCase() === right.toLowerCase();
@@ -20968,9 +20974,14 @@ function isRecord(value) {
 // src/github.ts
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
-function readLogin(value, label) {
-	if (typeof value !== "string" || !isLogin(value)) throw new Error(`${label} is not a GitHub username.`);
+function parseLogin(value, label) {
+	if (typeof value !== "string" || !isAccountLogin(value)) throw new Error(`${label} is not a GitHub username.`);
 	return value;
+}
+function parseCommitId(value) {
+	if (value === null) return null;
+	if (typeof value === "string" && value.length > 0) return value;
+	throw new Error("A review is missing commit_id.");
 }
 function readReviews(value) {
 	if (!Array.isArray(value)) throw new Error("The reviews response was not a list.");
@@ -20984,9 +20995,10 @@ function readReviews(value) {
 		if (typeof state !== "string" || !isReviewState(state)) continue;
 		if (typeof submittedAt !== "string" || submittedAt.length === 0) throw new Error("A review is missing submitted_at.");
 		reviews.push({
-			login: readLogin(entry.user.login, "A review login"),
+			login: parseLogin(entry.user.login, "A review login"),
 			state,
-			submittedAt
+			submittedAt,
+			commitId: parseCommitId(entry.commit_id)
 		});
 	}
 	return reviews;
@@ -21002,12 +21014,12 @@ function readPullRequest(value, reviews) {
 	if (!Array.isArray(value.requested_reviewers)) throw new Error("The requested reviewers list is missing.");
 	const requestedReviewers = value.requested_reviewers.map((reviewer) => {
 		if (!isRecord(reviewer)) throw new Error("A requested reviewer was not an object.");
-		return readLogin(reviewer.login, "A requested reviewer");
+		return parseLogin(reviewer.login, "A requested reviewer");
 	});
 	return {
 		number,
 		draft: value.draft,
-		authorLogin: readLogin(value.user.login, "The pull request author"),
+		authorLogin: parseLogin(value.user.login, "The pull request author"),
 		headSha: value.head.sha,
 		requestedReviewers,
 		reviews

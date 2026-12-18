@@ -1,12 +1,12 @@
 import { getOctokit } from "@actions/github";
 
 import {
+  type AccountLogin,
   type CheckPublication,
   type GitHub,
-  type Login,
   type PullRequest,
   type SubmittedReview,
-  isLogin,
+  isAccountLogin,
   isReviewState,
 } from "./domain.js";
 import { isRecord } from "./record.js";
@@ -14,11 +14,17 @@ import { isRecord } from "./record.js";
 const PAGE_SIZE = 100;
 const MAX_REVIEW_PAGES = 20;
 
-function readLogin(value: unknown, label: string): Login {
-  if (typeof value !== "string" || !isLogin(value)) {
+function parseLogin(value: unknown, label: string): AccountLogin {
+  if (typeof value !== "string" || !isAccountLogin(value)) {
     throw new Error(`${label} is not a GitHub username.`);
   }
   return value;
+}
+
+function parseCommitId(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value === "string" && value.length > 0) return value;
+  throw new Error("A review is missing commit_id.");
 }
 
 function readReviews(value: unknown): SubmittedReview[] {
@@ -39,9 +45,10 @@ function readReviews(value: unknown): SubmittedReview[] {
       throw new Error("A review is missing submitted_at.");
     }
     reviews.push({
-      login: readLogin(entry.user.login, "A review login"),
+      login: parseLogin(entry.user.login, "A review login"),
       state,
       submittedAt,
+      commitId: parseCommitId(entry.commit_id),
     });
   }
   return reviews;
@@ -77,12 +84,12 @@ function readPullRequest(
     if (!isRecord(reviewer)) {
       throw new Error("A requested reviewer was not an object.");
     }
-    return readLogin(reviewer.login, "A requested reviewer");
+    return parseLogin(reviewer.login, "A requested reviewer");
   });
   return {
     number,
     draft: value.draft,
-    authorLogin: readLogin(value.user.login, "The pull request author"),
+    authorLogin: parseLogin(value.user.login, "The pull request author"),
     headSha: value.head.sha,
     requestedReviewers,
     reviews,
