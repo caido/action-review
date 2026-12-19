@@ -26,6 +26,8 @@ The action picks one username per stage. It starts at pull request number minus 
 
 The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The action reads this configuration from the base branch, so a pull request cannot loosen its own groups. The action fails when the base branch has no configuration file.
 
+On `pull_request`, GitHub runs the workflow file from the pull request. An author can change the `action-review` job or replace it. Enforcing that job requires a workflow that the pull request cannot edit, such as a trusted workflow from the base branch.
+
 ```yaml
 bots:
   - coderabbitai[bot]
