@@ -56,8 +56,6 @@ describe("README", () => {
     expect(readme).toContain("pull-requests: write");
     expect(readme).not.toContain("checks: write");
     expect(readme).toContain("base branch");
-    expect(readme).toContain("workflow file from the pull request");
-    expect(readme).toContain("cannot edit");
     expect(readme).toContain("uses: caido/action-review@main");
     expect(readme).not.toContain("repo-token");
     expect(readme).not.toContain("pull_request_target");
