@@ -53,7 +53,7 @@ function readReviews(value: unknown): SubmittedReview[] {
   return reviews;
 }
 
-function readRepoFullName(value: unknown, label: string): string {
+function parseRepoFullName(value: unknown, label: string): string {
   if (!isRecord(value) || typeof value.full_name !== "string") {
     throw new Error(`${label} is missing.`);
   }
@@ -63,19 +63,24 @@ function readRepoFullName(value: unknown, label: string): string {
   return value.full_name;
 }
 
-function isForkPullRequest(
-  head: Record<string, unknown>,
-  baseRepo: string,
-): boolean {
-  if (head.repo === null) return true;
-  const headRepo = readRepoFullName(
-    head.repo,
-    "The pull request head repository",
-  );
+function parseSha(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`${label} is missing.`);
+  }
+  return value;
+}
+
+function parseHeadRepo(head: Record<string, unknown>): string | null {
+  if (head.repo === null) return null;
+  return parseRepoFullName(head.repo, "The pull request head repository");
+}
+
+function isForkPullRequest(headRepo: string | null, baseRepo: string): boolean {
+  if (headRepo === null) return true;
   return headRepo.toLowerCase() !== baseRepo.toLowerCase();
 }
 
-function readPullRequest(
+function parsePullRequest(
   value: unknown,
   reviews: readonly SubmittedReview[],
 ): PullRequest {
@@ -92,22 +97,19 @@ function readPullRequest(
   if (!isRecord(value.user)) {
     throw new Error("The pull request author is missing.");
   }
-  if (!isRecord(value.head) || typeof value.head.sha !== "string") {
+  if (!isRecord(value.head)) {
     throw new Error("The pull request head SHA is missing.");
   }
-  if (value.head.sha.length === 0) {
-    throw new Error("The pull request head SHA is missing.");
-  }
-  if (!isRecord(value.base) || typeof value.base.sha !== "string") {
+  const headSha = parseSha(value.head.sha, "The pull request head SHA");
+  if (!isRecord(value.base)) {
     throw new Error("The pull request base SHA is missing.");
   }
-  if (value.base.sha.length === 0) {
-    throw new Error("The pull request base SHA is missing.");
-  }
-  const baseRepo = readRepoFullName(
+  const baseSha = parseSha(value.base.sha, "The pull request base SHA");
+  const baseRepo = parseRepoFullName(
     value.base.repo,
     "The pull request base repository",
   );
+  const headRepo = parseHeadRepo(value.head);
   if (!Array.isArray(value.requested_reviewers)) {
     throw new Error("The requested reviewers list is missing.");
   }
@@ -121,15 +123,15 @@ function readPullRequest(
     number,
     draft: value.draft,
     authorLogin: parseLogin(value.user.login, "The pull request author"),
-    headSha: value.head.sha,
-    baseSha: value.base.sha,
-    fork: isForkPullRequest(value.head, baseRepo),
+    headSha,
+    baseSha,
+    fork: isForkPullRequest(headRepo, baseRepo),
     requestedReviewers,
     reviews,
   };
 }
 
-function readConfigurationFile(value: unknown, path: string): string {
+function parseConfigurationFile(value: unknown, path: string): string {
   if (Array.isArray(value) || !isRecord(value) || value.type !== "file") {
     throw new Error(`Configuration path ${path} is not a file.`);
   }
@@ -220,7 +222,7 @@ export function createGitHub(input: {
         );
       }
       const reviews = await getReviews();
-      return readPullRequest(body, reviews);
+      return parsePullRequest(body, reviews);
     },
     async getConfiguration(query) {
       let body: unknown;
@@ -245,7 +247,7 @@ export function createGitHub(input: {
           `repos/${owner}/${repo}/contents/${query.path}`,
         );
       }
-      return readConfigurationFile(body, query.path);
+      return parseConfigurationFile(body, query.path);
     },
     async requestReviewers(query) {
       if (query.reviewers.length === 0) {

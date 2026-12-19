@@ -17,5 +17,7 @@
       "submittedAt": "2026-12-02T00:00:00Z",
       "commitId": "def456"
     }
-  ]
+  ],
+  "headRepo": "acme/widgets",
+  "baseSha": "base123"
 }

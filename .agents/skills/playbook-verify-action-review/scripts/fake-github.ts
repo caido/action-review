@@ -94,13 +94,10 @@ function readFixture(path: string): Fixture {
   if (typeof parsed.sha !== "string" || parsed.sha.length === 0) {
     throw new Error("The fixture sha is missing.");
   }
-  const headRepo =
-    parsed.headRepo === undefined ? "acme/widgets" : parsed.headRepo;
-  if (typeof headRepo !== "string" || headRepo.length === 0) {
+  if (typeof parsed.headRepo !== "string" || parsed.headRepo.length === 0) {
     throw new Error("The fixture headRepo is missing.");
   }
-  const baseSha = parsed.baseSha === undefined ? "base123" : parsed.baseSha;
-  if (typeof baseSha !== "string" || baseSha.length === 0) {
+  if (typeof parsed.baseSha !== "string" || parsed.baseSha.length === 0) {
     throw new Error("The fixture baseSha is missing.");
   }
   return {
@@ -110,8 +107,8 @@ function readFixture(path: string): Fixture {
     sha: parsed.sha,
     requested: readStringList(parsed.requested, "requested"),
     reviews: readReviews(parsed.reviews),
-    headRepo,
-    baseSha,
+    headRepo: parsed.headRepo,
+    baseSha: parsed.baseSha,
   };
 }
 

@@ -4,5 +4,7 @@
   "author": "zed",
   "sha": "abc123",
   "requested": [],
-  "reviews": []
+  "reviews": [],
+  "headRepo": "acme/widgets",
+  "baseSha": "base123"
 }

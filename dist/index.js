@@ -21008,26 +21008,35 @@ function readReviews(value) {
 	}
 	return reviews;
 }
-function readRepoFullName(value, label) {
+function parseRepoFullName(value, label) {
 	if (!isRecord(value) || typeof value.full_name !== "string") throw new Error(`${label} is missing.`);
 	if (value.full_name.length === 0) throw new Error(`${label} is missing.`);
 	return value.full_name;
 }
-function isForkPullRequest(head, baseRepo) {
-	if (head.repo === null) return true;
-	return readRepoFullName(head.repo, "The pull request head repository").toLowerCase() !== baseRepo.toLowerCase();
+function parseSha(value, label) {
+	if (typeof value !== "string" || value.length === 0) throw new Error(`${label} is missing.`);
+	return value;
 }
-function readPullRequest(value, reviews) {
+function parseHeadRepo(head) {
+	if (head.repo === null) return null;
+	return parseRepoFullName(head.repo, "The pull request head repository");
+}
+function isForkPullRequest(headRepo, baseRepo) {
+	if (headRepo === null) return true;
+	return headRepo.toLowerCase() !== baseRepo.toLowerCase();
+}
+function parsePullRequest(value, reviews) {
 	if (!isRecord(value)) throw new Error("The pull request response was not an object.");
 	const number = value.number;
 	if (typeof number !== "number" || !Number.isInteger(number) || number < 1) throw new Error("The pull request number is missing.");
 	if (typeof value.draft !== "boolean") throw new Error("The pull request draft flag is missing.");
 	if (!isRecord(value.user)) throw new Error("The pull request author is missing.");
-	if (!isRecord(value.head) || typeof value.head.sha !== "string") throw new Error("The pull request head SHA is missing.");
-	if (value.head.sha.length === 0) throw new Error("The pull request head SHA is missing.");
-	if (!isRecord(value.base) || typeof value.base.sha !== "string") throw new Error("The pull request base SHA is missing.");
-	if (value.base.sha.length === 0) throw new Error("The pull request base SHA is missing.");
-	const baseRepo = readRepoFullName(value.base.repo, "The pull request base repository");
+	if (!isRecord(value.head)) throw new Error("The pull request head SHA is missing.");
+	const headSha = parseSha(value.head.sha, "The pull request head SHA");
+	if (!isRecord(value.base)) throw new Error("The pull request base SHA is missing.");
+	const baseSha = parseSha(value.base.sha, "The pull request base SHA");
+	const baseRepo = parseRepoFullName(value.base.repo, "The pull request base repository");
+	const headRepo = parseHeadRepo(value.head);
 	if (!Array.isArray(value.requested_reviewers)) throw new Error("The requested reviewers list is missing.");
 	const requestedReviewers = value.requested_reviewers.map((reviewer) => {
 		if (!isRecord(reviewer)) throw new Error("A requested reviewer was not an object.");
@@ -21037,14 +21046,14 @@ function readPullRequest(value, reviews) {
 		number,
 		draft: value.draft,
 		authorLogin: parseLogin(value.user.login, "The pull request author"),
-		headSha: value.head.sha,
-		baseSha: value.base.sha,
-		fork: isForkPullRequest(value.head, baseRepo),
+		headSha,
+		baseSha,
+		fork: isForkPullRequest(headRepo, baseRepo),
 		requestedReviewers,
 		reviews
 	};
 }
-function readConfigurationFile(value, path) {
+function parseConfigurationFile(value, path) {
 	if (Array.isArray(value) || !isRecord(value) || value.type !== "file") throw new Error(`Configuration path ${path} is not a file.`);
 	if (value.encoding !== "base64" || typeof value.content !== "string") throw new Error(`Could not read the configuration file at ${path}.`);
 	return Buffer.from(value.content.replaceAll("\n", ""), "base64").toString("utf8");
@@ -21097,7 +21106,7 @@ function createGitHub(input) {
 				throw explain(caught, "GET", `repos/${owner}/${repo}/pulls/${pullNumber}`);
 			}
 			const reviews = await getReviews();
-			return readPullRequest(body, reviews);
+			return parsePullRequest(body, reviews);
 		},
 		async getConfiguration(query) {
 			let body;
@@ -21112,7 +21121,7 @@ function createGitHub(input) {
 				if (statusOf(caught) === 404) throw new Error(`Configuration file not found at ${query.path} on the base branch.`, { cause: caught });
 				throw explain(caught, "GET", `repos/${owner}/${repo}/contents/${query.path}`);
 			}
-			return readConfigurationFile(body, query.path);
+			return parseConfigurationFile(body, query.path);
 		},
 		async requestReviewers(query) {
 			if (query.reviewers.length === 0) throw new Error("requestReviewers requires a username.");
