@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   type AccountLogin,
-  type CheckPublication,
   type GitHub,
   type Login,
   type PullRequest,
@@ -42,6 +41,8 @@ function createPullRequest(
     readonly draft?: boolean;
     readonly authorLogin?: string;
     readonly headSha?: string;
+    readonly baseSha?: string;
+    readonly fork?: boolean;
     readonly requestedReviewers?: readonly string[];
     readonly reviews?: readonly SubmittedReview[];
   } = {},
@@ -51,6 +52,8 @@ function createPullRequest(
     draft: input.draft ?? false,
     authorLogin: accountLogin(input.authorLogin ?? "zed"),
     headSha: input.headSha ?? "abc123",
+    baseSha: input.baseSha ?? "base123",
+    fork: input.fork ?? false,
     requestedReviewers: (input.requestedReviewers ?? []).map(accountLogin),
     reviews: input.reviews ?? [],
   };
@@ -59,7 +62,6 @@ function createPullRequest(
 function createHistory(initial: PullRequest) {
   let current = initial;
   const requestCalls: Login[][] = [];
-  const checks: CheckPublication[] = [];
   const github: GitHub = {
     async requestReviewers({ reviewers }) {
       requestCalls.push([...reviewers]);
@@ -74,14 +76,10 @@ function createHistory(initial: PullRequest) {
       }
       current = { ...current, requestedReviewers };
     },
-    async publishCheck(check) {
-      checks.push(check);
-    },
   };
   return {
     github,
     requestCalls,
-    checks,
     pullRequest: () => current,
     setDraft(draft: boolean) {
       current = { ...current, draft };
@@ -122,15 +120,6 @@ describe("staged reviewer requests", () => {
       requested: [login("ann")],
     });
     expect(history.requestCalls).toEqual([[login("ann")]]);
-    expect(history.checks).toEqual([
-      {
-        name: "action-review",
-        headSha: "abc123",
-        conclusion: "failure",
-        title: "action-review",
-        summary: "No code owner has approved the head commit.",
-      },
-    ]);
   });
 
   it("requests a later group only after the requested reviewer approves", async () => {
@@ -168,10 +157,6 @@ describe("staged reviewer requests", () => {
 
     const waiting = await requestCurrentStage(history);
     reportRun(waiting, report);
-    expect(history.checks.at(-1)).toMatchObject({
-      name: "action-review",
-      conclusion: "failure",
-    });
     expect(failures).toEqual(["No code owner has approved the head commit."]);
 
     history.addReview({
@@ -182,7 +167,11 @@ describe("staged reviewer requests", () => {
     });
     const ownersRequested = await requestCurrentStage(history);
     reportRun(ownersRequested, report);
-    expect(history.checks.at(-1)?.conclusion).toBe("failure");
+    expect(ownersRequested).toMatchObject({ conclusion: "failure" });
+    expect(failures).toEqual([
+      "No code owner has approved the head commit.",
+      "No code owner has approved the head commit.",
+    ]);
 
     history.addReview({
       login: login("dee"),
@@ -205,11 +194,6 @@ describe("staged reviewer requests", () => {
       conclusion: "success",
       summary: "A code owner has approved the head commit.",
       requested: [],
-    });
-    expect(history.checks.at(-1)).toMatchObject({
-      name: "action-review",
-      conclusion: "success",
-      summary: "A code owner has approved the head commit.",
     });
     expect(afterApproval).toEqual([]);
   });
@@ -405,11 +389,6 @@ groups:
       requested: [],
     });
     expect(history.requestCalls).toEqual([]);
-    expect(history.checks.at(-1)).toMatchObject({
-      name: "action-review",
-      conclusion: "success",
-      summary: "A code owner has approved the head commit.",
-    });
   });
 
   it("fails the named check when the only reviewer is the author", async () => {
@@ -432,10 +411,6 @@ groups:
       message: "Stage 1 has no reviewer who is not the pull request author.",
     });
     expect(history.requestCalls).toEqual([]);
-    expect(history.checks.at(-1)).toMatchObject({
-      name: "action-review",
-      conclusion: "failure",
-    });
   });
 
   it("rejects a team slug, an approve field, and a repeated priority", async () => {
@@ -444,9 +419,6 @@ groups:
     const github: GitHub = {
       async requestReviewers() {
         calls.push("request");
-      },
-      async publishCheck() {
-        calls.push("check");
       },
     };
 
@@ -1023,7 +995,6 @@ groups:
       kind: "error",
       message: "bots lists CodeRabbitAI[bot] more than once.",
     });
-    expect(history.checks).toEqual([]);
   });
 
   it("rejects a bot login listed in a group", async () => {
@@ -1046,7 +1017,6 @@ groups:
         "groups[0].reviewers[0].login must be a GitHub username, not a team.",
     });
     expect(history.requestCalls).toEqual([]);
-    expect(history.checks).toEqual([]);
   });
 
   it("follows the same approval rule when the author is Renovate", async () => {
@@ -1073,5 +1043,39 @@ groups:
       summary: "A code owner has approved the head commit.",
       requested: [],
     });
+  });
+
+  it("skips reviewer requests on a fork pull request and still fails without approval", async () => {
+    const history = createHistory(createPullRequest({ number: 1, fork: true }));
+
+    const result = await requestCurrentStage(history);
+
+    expect(result).toEqual({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
+  });
+
+  it("passes a fork pull request when a code owner has approved the head commit", async () => {
+    const history = createHistory(createPullRequest({ number: 1, fork: true }));
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+
+    const result = await requestCurrentStage(history);
+
+    expect(result).toEqual({
+      kind: "completed",
+      conclusion: "success",
+      summary: "A code owner has approved the head commit.",
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
   });
 });

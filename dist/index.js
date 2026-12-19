@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as os from "os";
 import os$1, { EOL } from "os";
@@ -17410,7 +17410,6 @@ function isReviewState(input) {
 		default: return false;
 	}
 }
-const CHECK_NAME = "action-review";
 const FAILURE_SUMMARY = "No code owner has approved the head commit.";
 const SUCCESS_SUMMARY = "A code owner has approved the head commit.";
 const FALLBACK_FAILURE_SUMMARY = "The next lower-priority group has not approved the head commit.";
@@ -21009,14 +21008,35 @@ function readReviews(value) {
 	}
 	return reviews;
 }
-function readPullRequest(value, reviews) {
+function parseRepoFullName(value, label) {
+	if (!isRecord(value) || typeof value.full_name !== "string") throw new Error(`${label} is missing.`);
+	if (value.full_name.length === 0) throw new Error(`${label} is missing.`);
+	return value.full_name;
+}
+function parseSha(value, label) {
+	if (typeof value !== "string" || value.length === 0) throw new Error(`${label} is missing.`);
+	return value;
+}
+function parseHeadRepo(head) {
+	if (head.repo === null) return null;
+	return parseRepoFullName(head.repo, "The pull request head repository");
+}
+function isForkPullRequest(headRepo, baseRepo) {
+	if (headRepo === null) return true;
+	return headRepo.toLowerCase() !== baseRepo.toLowerCase();
+}
+function parsePullRequest(value, reviews) {
 	if (!isRecord(value)) throw new Error("The pull request response was not an object.");
 	const number = value.number;
 	if (typeof number !== "number" || !Number.isInteger(number) || number < 1) throw new Error("The pull request number is missing.");
 	if (typeof value.draft !== "boolean") throw new Error("The pull request draft flag is missing.");
 	if (!isRecord(value.user)) throw new Error("The pull request author is missing.");
-	if (!isRecord(value.head) || typeof value.head.sha !== "string") throw new Error("The pull request head SHA is missing.");
-	if (value.head.sha.length === 0) throw new Error("The pull request head SHA is missing.");
+	if (!isRecord(value.head)) throw new Error("The pull request head SHA is missing.");
+	const headSha = parseSha(value.head.sha, "The pull request head SHA");
+	if (!isRecord(value.base)) throw new Error("The pull request base SHA is missing.");
+	const baseSha = parseSha(value.base.sha, "The pull request base SHA");
+	const baseRepo = parseRepoFullName(value.base.repo, "The pull request base repository");
+	const headRepo = parseHeadRepo(value.head);
 	if (!Array.isArray(value.requested_reviewers)) throw new Error("The requested reviewers list is missing.");
 	const requestedReviewers = value.requested_reviewers.map((reviewer) => {
 		if (!isRecord(reviewer)) throw new Error("A requested reviewer was not an object.");
@@ -21026,10 +21046,17 @@ function readPullRequest(value, reviews) {
 		number,
 		draft: value.draft,
 		authorLogin: parseLogin(value.user.login, "The pull request author"),
-		headSha: value.head.sha,
+		headSha,
+		baseSha,
+		fork: isForkPullRequest(headRepo, baseRepo),
 		requestedReviewers,
 		reviews
 	};
+}
+function parseConfigurationFile(value, path) {
+	if (Array.isArray(value) || !isRecord(value) || value.type !== "file") throw new Error(`Configuration path ${path} is not a file.`);
+	if (value.encoding !== "base64" || typeof value.content !== "string") throw new Error(`Could not read the configuration file at ${path}.`);
+	return Buffer.from(value.content.replaceAll("\n", ""), "base64").toString("utf8");
 }
 function statusOf(caught) {
 	if (!isRecord(caught) || typeof caught.status !== "number") return void 0;
@@ -21079,7 +21106,22 @@ function createGitHub(input) {
 				throw explain(caught, "GET", `repos/${owner}/${repo}/pulls/${pullNumber}`);
 			}
 			const reviews = await getReviews();
-			return readPullRequest(body, reviews);
+			return parsePullRequest(body, reviews);
+		},
+		async getConfiguration(query) {
+			let body;
+			try {
+				body = (await octokit.rest.repos.getContent({
+					owner,
+					repo,
+					path: query.path,
+					ref: query.ref
+				})).data;
+			} catch (caught) {
+				if (statusOf(caught) === 404) throw new Error(`Configuration file not found at ${query.path} on the base branch.`, { cause: caught });
+				throw explain(caught, "GET", `repos/${owner}/${repo}/contents/${query.path}`);
+			}
+			return parseConfigurationFile(body, query.path);
 		},
 		async requestReviewers(query) {
 			if (query.reviewers.length === 0) throw new Error("requestReviewers requires a username.");
@@ -21092,24 +21134,6 @@ function createGitHub(input) {
 				});
 			} catch (caught) {
 				throw explain(caught, "POST", `repos/${owner}/${repo}/pulls/${pullNumber}/requested_reviewers`);
-			}
-		},
-		async publishCheck(check) {
-			try {
-				await octokit.rest.checks.create({
-					owner,
-					repo,
-					name: check.name,
-					head_sha: check.headSha,
-					status: "completed",
-					conclusion: check.conclusion,
-					output: {
-						title: check.title,
-						summary: check.summary
-					}
-				});
-			} catch (caught) {
-				throw explain(caught, "POST", `repos/${owner}/${repo}/check-runs`);
 			}
 		}
 	};
@@ -28026,38 +28050,25 @@ async function run(input) {
 	};
 	const parsed = parseConfig(input.configurationText);
 	if (parsed.kind === "error") return parsed;
-	const publish = async (conclusion, summary) => {
-		await input.github.publishCheck({
-			name: CHECK_NAME,
-			headSha: input.pullRequest.headSha,
-			conclusion,
-			title: CHECK_NAME,
-			summary
-		});
-	};
 	const planned = buildReviewerRequests(parsed.config, input.pullRequest);
 	if (planned.kind === "error") {
 		const check = buildConclusion(parsed.config, input.pullRequest);
-		if (check.conclusion === "success") {
-			await publish(check.conclusion, check.summary);
-			return {
-				kind: "completed",
-				conclusion: "success",
-				summary: check.summary,
-				requested: []
-			};
-		}
-		await publish("failure", planned.message);
+		if (check.conclusion === "success") return {
+			kind: "completed",
+			conclusion: "success",
+			summary: check.summary,
+			requested: []
+		};
 		return planned;
 	}
-	if (planned.reviewers.length > 0) await input.github.requestReviewers({ reviewers: planned.reviewers });
+	const requested = input.pullRequest.fork || planned.reviewers.length === 0 ? [] : planned.reviewers;
+	if (requested.length > 0) await input.github.requestReviewers({ reviewers: requested });
 	const outcome = buildConclusion(parsed.config, input.pullRequest);
-	await publish(outcome.conclusion, outcome.summary);
 	return {
 		kind: "completed",
 		conclusion: outcome.conclusion,
 		summary: outcome.summary,
-		requested: planned.reviewers
+		requested
 	};
 }
 function reportRun(result, report) {
@@ -28095,14 +28106,9 @@ function readPullRequestNumber(payload) {
 	if (typeof number !== "number" || !Number.isInteger(number) || number < 1) throw new Error("The pull request number is missing.");
 	return number;
 }
-function readConfiguration(workspace, relativePath) {
-	const path = isAbsolute(relativePath) ? relativePath : resolve(workspace, relativePath);
-	try {
-		return readFileSync(path, "utf8");
-	} catch (caught) {
-		if (isRecord(caught) && caught.code === "ENOENT") throw new Error(`Configuration file not found at ${relativePath}.`, { cause: caught });
-		throw new Error(`Could not read the configuration file at ${relativePath}.`, { cause: caught });
-	}
+function parseConfigurationPath(relativePath) {
+	if (isAbsolute(relativePath) || relativePath.split("/").includes("..") || relativePath.split("/").includes("")) throw new Error("configuration-path must be a relative path inside the repository.");
+	return relativePath;
 }
 async function main() {
 	try {
@@ -28113,8 +28119,7 @@ async function main() {
 		const eventText = readFileSync(readEnv("GITHUB_EVENT_PATH"), "utf8");
 		const number = readPullRequestNumber(JSON.parse(eventText));
 		const configured = getInput("configuration-path");
-		const configurationPath = configured.length > 0 ? configured : DEFAULT_CONFIGURATION_PATH;
-		const configurationText = readConfiguration(process.env.GITHUB_WORKSPACE ?? process.cwd(), configurationPath);
+		const configurationPath = parseConfigurationPath(configured.length > 0 ? configured : DEFAULT_CONFIGURATION_PATH);
 		const apiUrl = process.env.GITHUB_API_URL ?? "https://api.github.com";
 		const github = createGitHub({
 			apiUrl,
@@ -28124,6 +28129,10 @@ async function main() {
 			number
 		});
 		const pullRequest = await github.getPullRequest();
+		const configurationText = await github.getConfiguration({
+			path: configurationPath,
+			ref: pullRequest.baseSha
+		});
 		const result = await run({
 			configurationText,
 			pullRequest,

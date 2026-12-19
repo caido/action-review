@@ -17,5 +17,7 @@
       "submittedAt": "2026-12-02T00:00:00Z",
       "commitId": "abc123"
     }
-  ]
+  ],
+  "headRepo": "acme/widgets",
+  "baseSha": "base123"
 }

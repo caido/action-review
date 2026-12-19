@@ -5,7 +5,7 @@ After the requested reviewer approves, the action requests one username from the
 ## Sub-features
 
 - `next-dee` requests `dee` for pull request 1 after `ann` approves.
-- `still-failing` leaves the `action-review` check failing.
+- `still-failing` leaves the `action-review` job failing.
 
 ## How to get to it (user POV)
 
@@ -45,5 +45,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 
 ## Gotchas
 
-- An approval from `ann` does not pass the check. `dee` and `eve` are the code owners.
+- An approval from `ann` does not pass the job. `dee` and `eve` are the code owners.
 - Copy `ann-approved.json` after any earlier request. The stand-in keeps names it already appended to the fixture.

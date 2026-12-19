@@ -21,6 +21,8 @@ type Fixture = {
   sha: string;
   requested: string[];
   reviews: Review[];
+  headRepo: string;
+  baseSha: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -92,6 +94,12 @@ function readFixture(path: string): Fixture {
   if (typeof parsed.sha !== "string" || parsed.sha.length === 0) {
     throw new Error("The fixture sha is missing.");
   }
+  if (typeof parsed.headRepo !== "string" || parsed.headRepo.length === 0) {
+    throw new Error("The fixture headRepo is missing.");
+  }
+  if (typeof parsed.baseSha !== "string" || parsed.baseSha.length === 0) {
+    throw new Error("The fixture baseSha is missing.");
+  }
   return {
     number: parsed.number,
     draft: parsed.draft,
@@ -99,6 +107,8 @@ function readFixture(path: string): Fixture {
     sha: parsed.sha,
     requested: readStringList(parsed.requested, "requested"),
     reviews: readReviews(parsed.reviews),
+    headRepo: parsed.headRepo,
+    baseSha: parsed.baseSha,
   };
 }
 
@@ -112,6 +122,7 @@ if (!Number.isInteger(portValue) || portValue < 1 || portValue > 65535) {
 }
 const fixturePath = requireEnv("FIXTURE");
 const evidenceFile = requireEnv("EVIDENCE_FILE");
+const configurationPath = requireEnv("CONFIGURATION");
 
 function record(entry: {
   readonly method: string;
@@ -176,7 +187,14 @@ const server = createServer((request, response) => {
             number: fixture.number,
             draft: fixture.draft,
             user: { login: fixture.author },
-            head: { sha: fixture.sha },
+            head: {
+              sha: fixture.sha,
+              repo: { full_name: fixture.headRepo },
+            },
+            base: {
+              sha: fixture.baseSha,
+              repo: { full_name: "acme/widgets" },
+            },
             requested_reviewers: fixture.requested.map((login) => ({ login })),
           });
           return;
@@ -196,6 +214,10 @@ const server = createServer((request, response) => {
           return;
         }
         if (method === "POST" && suffix === "requested_reviewers") {
+          if (fixture.headRepo !== "acme/widgets") {
+            send(response, 403, { message: "Resource not accessible" });
+            return;
+          }
           if (!isRecord(body)) {
             send(response, 422, { message: "expected an object" });
             return;
@@ -210,11 +232,29 @@ const server = createServer((request, response) => {
           return;
         }
       }
-      if (
-        method === "POST" &&
-        url.pathname === "/repos/acme/widgets/check-runs"
-      ) {
-        send(response, 201, { id: 1 });
+      const contents = url.pathname.match(
+        /^\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/,
+      );
+      if (method === "GET" && contents !== null) {
+        const encoded = contents[3];
+        if (encoded === undefined) {
+          send(response, 404, { message: "configuration path missing" });
+          return;
+        }
+        const path = decodeURIComponent(encoded);
+        const ref = url.searchParams.get("ref");
+        if (path !== ".github/action-review.yml" || ref !== fixture.baseSha) {
+          send(response, 404, { message: "Not Found" });
+          return;
+        }
+        send(response, 200, {
+          type: "file",
+          encoding: "base64",
+          content: Buffer.from(
+            readFileSync(configurationPath, "utf8"),
+            "utf8",
+          ).toString("base64"),
+        });
         return;
       }
       send(response, 404, { message: `unexpected ${method} ${url.pathname}` });

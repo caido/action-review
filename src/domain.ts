@@ -70,27 +70,18 @@ export type PullRequest = {
   readonly draft: boolean;
   readonly authorLogin: AccountLogin;
   readonly headSha: string;
+  readonly baseSha: string;
+  readonly fork: boolean;
   readonly requestedReviewers: readonly AccountLogin[];
   readonly reviews: readonly SubmittedReview[];
 };
 
-export const CHECK_NAME = "action-review";
-
 export type CheckConclusion = "success" | "failure";
-
-export type CheckPublication = {
-  readonly name: typeof CHECK_NAME;
-  readonly headSha: string;
-  readonly conclusion: CheckConclusion;
-  readonly title: string;
-  readonly summary: string;
-};
 
 export type GitHub = {
   requestReviewers(input: {
     readonly reviewers: readonly Login[];
   }): Promise<void>;
-  publishCheck(input: CheckPublication): Promise<void>;
 };
 
 export type RunResult =

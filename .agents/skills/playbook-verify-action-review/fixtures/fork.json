@@ -1,0 +1,10 @@
+{
+  "number": 1,
+  "draft": false,
+  "author": "zed",
+  "sha": "abc123",
+  "headRepo": "forker/widgets",
+  "requested": [],
+  "reviews": [],
+  "baseSha": "base123"
+}

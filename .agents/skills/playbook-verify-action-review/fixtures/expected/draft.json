@@ -10,17 +10,8 @@
     "body": null
   },
   {
-    "method": "POST",
-    "path": "/repos/acme/widgets/check-runs",
-    "body": {
-      "name": "action-review",
-      "head_sha": "abc123",
-      "status": "completed",
-      "conclusion": "failure",
-      "output": {
-        "title": "action-review",
-        "summary": "No code owner has approved the head commit."
-      }
-    }
+    "method": "GET",
+    "path": "/repos/acme/widgets/contents/.github%2Faction-review.yml?ref=base123",
+    "body": null
   }
 ]

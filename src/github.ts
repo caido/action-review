@@ -2,7 +2,6 @@ import { getOctokit } from "@actions/github";
 
 import {
   type AccountLogin,
-  type CheckPublication,
   type GitHub,
   type PullRequest,
   type SubmittedReview,
@@ -54,7 +53,34 @@ function readReviews(value: unknown): SubmittedReview[] {
   return reviews;
 }
 
-function readPullRequest(
+function parseRepoFullName(value: unknown, label: string): string {
+  if (!isRecord(value) || typeof value.full_name !== "string") {
+    throw new Error(`${label} is missing.`);
+  }
+  if (value.full_name.length === 0) {
+    throw new Error(`${label} is missing.`);
+  }
+  return value.full_name;
+}
+
+function parseSha(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`${label} is missing.`);
+  }
+  return value;
+}
+
+function parseHeadRepo(head: Record<string, unknown>): string | null {
+  if (head.repo === null) return null;
+  return parseRepoFullName(head.repo, "The pull request head repository");
+}
+
+function isForkPullRequest(headRepo: string | null, baseRepo: string): boolean {
+  if (headRepo === null) return true;
+  return headRepo.toLowerCase() !== baseRepo.toLowerCase();
+}
+
+function parsePullRequest(
   value: unknown,
   reviews: readonly SubmittedReview[],
 ): PullRequest {
@@ -71,12 +97,19 @@ function readPullRequest(
   if (!isRecord(value.user)) {
     throw new Error("The pull request author is missing.");
   }
-  if (!isRecord(value.head) || typeof value.head.sha !== "string") {
+  if (!isRecord(value.head)) {
     throw new Error("The pull request head SHA is missing.");
   }
-  if (value.head.sha.length === 0) {
-    throw new Error("The pull request head SHA is missing.");
+  const headSha = parseSha(value.head.sha, "The pull request head SHA");
+  if (!isRecord(value.base)) {
+    throw new Error("The pull request base SHA is missing.");
   }
+  const baseSha = parseSha(value.base.sha, "The pull request base SHA");
+  const baseRepo = parseRepoFullName(
+    value.base.repo,
+    "The pull request base repository",
+  );
+  const headRepo = parseHeadRepo(value.head);
   if (!Array.isArray(value.requested_reviewers)) {
     throw new Error("The requested reviewers list is missing.");
   }
@@ -90,10 +123,24 @@ function readPullRequest(
     number,
     draft: value.draft,
     authorLogin: parseLogin(value.user.login, "The pull request author"),
-    headSha: value.head.sha,
+    headSha,
+    baseSha,
+    fork: isForkPullRequest(headRepo, baseRepo),
     requestedReviewers,
     reviews,
   };
+}
+
+function parseConfigurationFile(value: unknown, path: string): string {
+  if (Array.isArray(value) || !isRecord(value) || value.type !== "file") {
+    throw new Error(`Configuration path ${path} is not a file.`);
+  }
+  if (value.encoding !== "base64" || typeof value.content !== "string") {
+    throw new Error(`Could not read the configuration file at ${path}.`);
+  }
+  return Buffer.from(value.content.replaceAll("\n", ""), "base64").toString(
+    "utf8",
+  );
 }
 
 function statusOf(caught: unknown): number | undefined {
@@ -118,6 +165,10 @@ export function createGitHub(input: {
   readonly number: number;
 }): GitHub & {
   getPullRequest(): Promise<PullRequest>;
+  getConfiguration(input: {
+    readonly path: string;
+    readonly ref: string;
+  }): Promise<string>;
 } {
   const octokit = getOctokit(input.token, { baseUrl: input.apiUrl });
   const owner = input.owner;
@@ -171,7 +222,32 @@ export function createGitHub(input: {
         );
       }
       const reviews = await getReviews();
-      return readPullRequest(body, reviews);
+      return parsePullRequest(body, reviews);
+    },
+    async getConfiguration(query) {
+      let body: unknown;
+      try {
+        const response = await octokit.rest.repos.getContent({
+          owner,
+          repo,
+          path: query.path,
+          ref: query.ref,
+        });
+        body = response.data;
+      } catch (caught: unknown) {
+        if (statusOf(caught) === 404) {
+          throw new Error(
+            `Configuration file not found at ${query.path} on the base branch.`,
+            { cause: caught },
+          );
+        }
+        throw explain(
+          caught,
+          "GET",
+          `repos/${owner}/${repo}/contents/${query.path}`,
+        );
+      }
+      return parseConfigurationFile(body, query.path);
     },
     async requestReviewers(query) {
       if (query.reviewers.length === 0) {
@@ -190,24 +266,6 @@ export function createGitHub(input: {
           "POST",
           `repos/${owner}/${repo}/pulls/${pullNumber}/requested_reviewers`,
         );
-      }
-    },
-    async publishCheck(check: CheckPublication) {
-      try {
-        await octokit.rest.checks.create({
-          owner,
-          repo,
-          name: check.name,
-          head_sha: check.headSha,
-          status: "completed",
-          conclusion: check.conclusion,
-          output: {
-            title: check.title,
-            summary: check.summary,
-          },
-        });
-      } catch (caught: unknown) {
-        throw explain(caught, "POST", `repos/${owner}/${repo}/check-runs`);
       }
     },
   };

@@ -6,7 +6,7 @@ This directory is the maintained source for driving action-review. Read this ind
 
 - Launch the stand-in at `http://127.0.0.1:41731` with `evidence/fixture.json`.
 - Start from `fixtures/baseline.json`: pull request 1, author `zed`, ready for review, no reviews, and no requested reviewers.
-- The scratch workspace contains `fixtures/action-review.yml` at `.github/action-review.yml` and `fixtures/event.json`.
+- The stand-in serves `fixtures/action-review.yml` as the configuration on the base branch. The scratch workspace contains `fixtures/event.json`.
 - `mise run build` has produced `dist/index.js`, and Doctor reports that digest.
 - Drive only the stand-in this run started.
 
@@ -22,8 +22,9 @@ This directory is the maintained source for driving action-review. Read this ind
 ## Evidence and skip reporting
 
 - Record the action exit code, stdout, and the request log.
-- A passing code-owner check exits 0. Every earlier state exits 1.
+- A passing `action-review` job exits 0. Every earlier state exits 1.
 - Stdout contains `No code owner has approved the head commit.` until a code owner approves that commit.
+- The request log includes a contents read of `.github/action-review.yml` at the base SHA, and it does not include a check-run publish.
 - Report an unreachable recipe with the command and the unmet precondition.
 - Do not report a skipped recipe as verified through a different recipe.
 
@@ -37,5 +38,7 @@ Each feature file starts with an H1 and one paragraph of user-visible behavior. 
 
 - [Request the first reviewer](./first-reviewer.md) covers a ready pull request, a draft, the author, and rotation.
 - [Request the next stage](./next-stage.md) covers the request that follows an approval.
-- [Pass the code owner check](./code-owner-check.md) covers the failing check and the approval that passes it.
+- [Pass the code owner check](./code-owner-check.md) covers the failing job and the approval that passes it.
 - [Return to ready](./ready-again.md) covers ready, draft, and ready without a duplicate request.
+- [Read the base branch configuration](./base-branch-config.md) covers a pull request whose workspace file differs from the base branch.
+- [Skip fork reviewer requests](./fork-review.md) covers a fork pull request that skips reviewer requests and still reports the job result.

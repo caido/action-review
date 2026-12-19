@@ -1,16 +1,18 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The `action-review` check fails until a code owner and every bot in `bots` have approved the head commit.
+action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner and every bot in `bots` have approved the head commit.
 
 ## Add the action
 
-1. Add `.github/action-review.yml`. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve.
-2. Add the workflow below. It needs permission to read the repository, request reviewers, and publish checks.
-3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the check fails.
+1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve.
+2. Add the workflow below. It needs permission to read the repository and request reviewers.
+3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the job fails.
 4. When that reviewer approves, the action requests the next group.
-5. The `action-review` check passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
+5. The `action-review` job passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
+
+A fork pull request runs with the read-only token. The action skips reviewer requests and the job still reports the pass or fail result.
 
 ## Configuration
 
@@ -22,7 +24,9 @@ Each reviewer has a GitHub username in `login`. A username is not a team or a bo
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves the head commit. A later comment does not clear the approval. A changes request, a dismissed review, or a later approval of an earlier commit does. The next stage is requested only after that.
 
-The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The workflow file and this configuration both come from the pull request, so an author can change the groups or replace the job.
+The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The action reads this configuration from the base branch, so a pull request cannot loosen its own groups. The action fails when the base branch has no configuration file.
+
+On `pull_request`, GitHub runs the workflow file from the pull request. An author can change the `action-review` job or replace it. Enforcing that job requires a workflow file that the pull request cannot edit, such as a trusted workflow file from the base branch.
 
 ```yaml
 bots:
@@ -40,9 +44,11 @@ groups:
 
 ## Workflow
 
-The job and the check run are both named `action-review`. Both fail until a code owner and every bot in `bots` have approved the head commit. The token needs `contents: read`, `pull-requests: write`, and `checks: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
+The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner and every bot in `bots` have approved the head commit. The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
-An edited review does not run the action. Dismissing a review does, so a cleared approval fails the check again.
+On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the job for that skip. A failed reviewer request on a same-repo pull request still fails the job.
+
+An edited review does not run the action. Dismissing a review does, so a cleared approval fails the job again.
 
 Pin `caido/action-review` to a commit SHA when you need a fixed build. `@main` tracks the default branch.
 
@@ -62,16 +68,11 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  checks: write
 jobs:
   action-review:
     name: action-review
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - name: Request reviewers
         uses: caido/action-review@main
         env:
