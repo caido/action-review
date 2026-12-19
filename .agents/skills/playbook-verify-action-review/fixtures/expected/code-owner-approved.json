@@ -19,7 +19,7 @@
       "conclusion": "success",
       "output": {
         "title": "action-review",
-        "summary": "A code owner has approved."
+        "summary": "A code owner has approved the head commit."
       }
     }
   }

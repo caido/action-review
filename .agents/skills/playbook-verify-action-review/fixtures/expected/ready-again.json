@@ -26,7 +26,7 @@
       "conclusion": "failure",
       "output": {
         "title": "action-review",
-        "summary": "No code owner has approved."
+        "summary": "No code owner has approved the head commit."
       }
     }
   },
@@ -50,7 +50,7 @@
       "conclusion": "failure",
       "output": {
         "title": "action-review",
-        "summary": "No code owner has approved."
+        "summary": "No code owner has approved the head commit."
       }
     }
   },
@@ -74,7 +74,7 @@
       "conclusion": "failure",
       "output": {
         "title": "action-review",
-        "summary": "No code owner has approved."
+        "summary": "No code owner has approved the head commit."
       }
     }
   }

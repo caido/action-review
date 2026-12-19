@@ -24,7 +24,7 @@ Preconditions:
 - The stand-in is listening on port 41731.
 - No other drive is using `evidence/fixture.json`.
 
-- **Ready.** Copy the baseline fixture and run the action. The exit code is 1, stdout contains `Requested ann.` and `No code owner has approved.`, and the log matches `fixtures/expected/ready.json`.
+- **Ready.** Copy the baseline fixture and run the action. The exit code is 1, stdout contains `Requested ann.` and `No code owner has approved the head commit.`, and the log matches `fixtures/expected/ready.json`.
 
 ```bash
 set -euo pipefail
@@ -43,7 +43,7 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
   --label "ready"
 test "$(cat "${EVIDENCE}/first-reviewer/ready.exit")" = "1"
 grep -q "Requested ann." "${EVIDENCE}/first-reviewer/ready.stdout"
-grep -q "No code owner has approved." "${EVIDENCE}/first-reviewer/ready.stdout"
+grep -q "No code owner has approved the head commit." "${EVIDENCE}/first-reviewer/ready.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/ready.json"
 ```
 

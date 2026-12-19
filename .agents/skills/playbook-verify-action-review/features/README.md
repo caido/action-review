@@ -23,7 +23,7 @@ This directory is the maintained source for driving action-review. Read this ind
 
 - Record the action exit code, stdout, and the request log.
 - A passing code-owner check exits 0. Every earlier state exits 1.
-- Stdout contains `No code owner has approved.` until a code owner approves.
+- Stdout contains `No code owner has approved the head commit.` until a code owner approves that commit.
 - Report an unreachable recipe with the command and the unmet precondition.
 - Do not report a skipped recipe as verified through a different recipe.
 

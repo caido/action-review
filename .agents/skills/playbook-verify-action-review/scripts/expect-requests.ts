@@ -63,7 +63,7 @@ for (let index = 0; index < expectedParsed.length; index += 1) {
   if (!isRecord(want) || !isRecord(got)) {
     fail(`Request ${index + 1} is not an object.`, actual);
   }
-  if (got.authorization !== "Bearer verification-token") {
+  if (got.authorization !== "token verification-token") {
     fail(`Request ${index + 1} did not use the verification token.`, actual);
   }
   if (typeof got.path !== "string" || got.path.includes("dismiss")) {
