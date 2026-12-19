@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { getInput, info, setFailed } from "@actions/core";
@@ -50,23 +50,17 @@ function readPullRequestNumber(payload: unknown): number {
   return number;
 }
 
-function readConfiguration(workspace: string, relativePath: string): string {
-  const path = isAbsolute(relativePath)
-    ? relativePath
-    : resolve(workspace, relativePath);
-  try {
-    return readFileSync(path, "utf8");
-  } catch (caught: unknown) {
-    if (isRecord(caught) && caught.code === "ENOENT") {
-      throw new Error(`Configuration file not found at ${relativePath}.`, {
-        cause: caught,
-      });
-    }
+function parseConfigurationPath(relativePath: string): string {
+  if (
+    isAbsolute(relativePath) ||
+    relativePath.split("/").includes("..") ||
+    relativePath.split("/").includes("")
+  ) {
     throw new Error(
-      `Could not read the configuration file at ${relativePath}.`,
-      { cause: caught },
+      "configuration-path must be a relative path inside the repository.",
     );
   }
+  return relativePath;
 }
 
 export async function main(): Promise<void> {
@@ -83,10 +77,9 @@ export async function main(): Promise<void> {
     const eventPayload: unknown = JSON.parse(eventText);
     const number = readPullRequestNumber(eventPayload);
     const configured = getInput("configuration-path");
-    const configurationPath =
-      configured.length > 0 ? configured : DEFAULT_CONFIGURATION_PATH;
-    const workspace = process.env.GITHUB_WORKSPACE ?? process.cwd();
-    const configurationText = readConfiguration(workspace, configurationPath);
+    const configurationPath = parseConfigurationPath(
+      configured.length > 0 ? configured : DEFAULT_CONFIGURATION_PATH,
+    );
     const apiUrl = process.env.GITHUB_API_URL ?? "https://api.github.com";
     const github = createGitHub({
       apiUrl,
@@ -96,6 +89,10 @@ export async function main(): Promise<void> {
       number,
     });
     const pullRequest = await github.getPullRequest();
+    const configurationText = await github.getConfiguration({
+      path: configurationPath,
+      ref: pullRequest.baseSha,
+    });
     const result = await run({ configurationText, pullRequest, github });
     reportRun(result, { fail: setFailed, note: info });
   } catch (caught: unknown) {

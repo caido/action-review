@@ -1,0 +1,4 @@
+groups:
+  - priority: 1
+    reviewers:
+      - login: mallory

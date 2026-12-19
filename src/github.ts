@@ -2,7 +2,6 @@ import { getOctokit } from "@actions/github";
 
 import {
   type AccountLogin,
-  type CheckPublication,
   type GitHub,
   type PullRequest,
   type SubmittedReview,
@@ -54,6 +53,28 @@ function readReviews(value: unknown): SubmittedReview[] {
   return reviews;
 }
 
+function readRepoFullName(value: unknown, label: string): string {
+  if (!isRecord(value) || typeof value.full_name !== "string") {
+    throw new Error(`${label} is missing.`);
+  }
+  if (value.full_name.length === 0) {
+    throw new Error(`${label} is missing.`);
+  }
+  return value.full_name;
+}
+
+function isForkPullRequest(
+  head: Record<string, unknown>,
+  baseRepo: string,
+): boolean {
+  if (head.repo === null) return true;
+  const headRepo = readRepoFullName(
+    head.repo,
+    "The pull request head repository",
+  );
+  return headRepo.toLowerCase() !== baseRepo.toLowerCase();
+}
+
 function readPullRequest(
   value: unknown,
   reviews: readonly SubmittedReview[],
@@ -77,6 +98,16 @@ function readPullRequest(
   if (value.head.sha.length === 0) {
     throw new Error("The pull request head SHA is missing.");
   }
+  if (!isRecord(value.base) || typeof value.base.sha !== "string") {
+    throw new Error("The pull request base SHA is missing.");
+  }
+  if (value.base.sha.length === 0) {
+    throw new Error("The pull request base SHA is missing.");
+  }
+  const baseRepo = readRepoFullName(
+    value.base.repo,
+    "The pull request base repository",
+  );
   if (!Array.isArray(value.requested_reviewers)) {
     throw new Error("The requested reviewers list is missing.");
   }
@@ -91,9 +122,23 @@ function readPullRequest(
     draft: value.draft,
     authorLogin: parseLogin(value.user.login, "The pull request author"),
     headSha: value.head.sha,
+    baseSha: value.base.sha,
+    fork: isForkPullRequest(value.head, baseRepo),
     requestedReviewers,
     reviews,
   };
+}
+
+function readConfigurationFile(value: unknown, path: string): string {
+  if (Array.isArray(value) || !isRecord(value) || value.type !== "file") {
+    throw new Error(`Configuration path ${path} is not a file.`);
+  }
+  if (value.encoding !== "base64" || typeof value.content !== "string") {
+    throw new Error(`Could not read the configuration file at ${path}.`);
+  }
+  return Buffer.from(value.content.replaceAll("\n", ""), "base64").toString(
+    "utf8",
+  );
 }
 
 function statusOf(caught: unknown): number | undefined {
@@ -118,6 +163,10 @@ export function createGitHub(input: {
   readonly number: number;
 }): GitHub & {
   getPullRequest(): Promise<PullRequest>;
+  getConfiguration(input: {
+    readonly path: string;
+    readonly ref: string;
+  }): Promise<string>;
 } {
   const octokit = getOctokit(input.token, { baseUrl: input.apiUrl });
   const owner = input.owner;
@@ -173,6 +222,31 @@ export function createGitHub(input: {
       const reviews = await getReviews();
       return readPullRequest(body, reviews);
     },
+    async getConfiguration(query) {
+      let body: unknown;
+      try {
+        const response = await octokit.rest.repos.getContent({
+          owner,
+          repo,
+          path: query.path,
+          ref: query.ref,
+        });
+        body = response.data;
+      } catch (caught: unknown) {
+        if (statusOf(caught) === 404) {
+          throw new Error(
+            `Configuration file not found at ${query.path} on the base branch.`,
+            { cause: caught },
+          );
+        }
+        throw explain(
+          caught,
+          "GET",
+          `repos/${owner}/${repo}/contents/${query.path}`,
+        );
+      }
+      return readConfigurationFile(body, query.path);
+    },
     async requestReviewers(query) {
       if (query.reviewers.length === 0) {
         throw new Error("requestReviewers requires a username.");
@@ -190,24 +264,6 @@ export function createGitHub(input: {
           "POST",
           `repos/${owner}/${repo}/pulls/${pullNumber}/requested_reviewers`,
         );
-      }
-    },
-    async publishCheck(check: CheckPublication) {
-      try {
-        await octokit.rest.checks.create({
-          owner,
-          repo,
-          name: check.name,
-          head_sha: check.headSha,
-          status: "completed",
-          conclusion: check.conclusion,
-          output: {
-            title: check.title,
-            summary: check.summary,
-          },
-        });
-      } catch (caught: unknown) {
-        throw explain(caught, "POST", `repos/${owner}/${repo}/check-runs`);
       }
     },
   };

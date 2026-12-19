@@ -1,6 +1,6 @@
 ---
 name: playbook-verify-action-review
-description: "Drive the action-review GitHub Action against a local GitHub stand-in. Use when checking staged reviewer requests or the action-review check."
+description: "Drive the action-review GitHub Action against a local GitHub stand-in. Use when checking staged reviewer requests or the action-review job result."
 ---
 
 # Verify action-review
@@ -27,6 +27,7 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 PORT=41731 \
   FIXTURE="${EVIDENCE}/fixture.json" \
   EVIDENCE_FILE="${EVIDENCE}/requests.jsonl" \
+  CONFIGURATION="${SKILL}/fixtures/action-review.yml" \
   "${SKILL}/scripts/start-run.sh" --state "${EVIDENCE}/run.state" -- \
   "${NODE}" "${SKILL}/scripts/fake-github.ts"
 "${SKILL}/scripts/wait-listener.sh" --state "${EVIDENCE}/run.state" --port 41731 --timeout 10
@@ -86,6 +87,6 @@ If `stop-run.sh` exits non-zero, stop. Do not signal the pid yourself.
 - `scripts/wait-listener.sh --state <evidence>/run.state --port 41731 --timeout 10` waits for that process to listen.
 - `scripts/stop-run.sh --state <evidence>/run.state` stops that process group.
 - `scripts/reset-guard.sh` is copied for the skill contract. This action has no database reset.
-- `scripts/fake-github.ts` is the stand-in. Launch starts it with `PORT`, `FIXTURE`, and `EVIDENCE_FILE`.
+- `scripts/fake-github.ts` is the stand-in. Launch starts it with `PORT`, `FIXTURE`, `EVIDENCE_FILE`, and `CONFIGURATION`.
 - `scripts/run-action.sh --api-url <url> --workspace <dir> --evidence <dir> --label <name>` runs `node dist/index.js` once.
 - `scripts/expect-requests.ts <actual.jsonl> <expected.json>` exits non-zero when the log differs.

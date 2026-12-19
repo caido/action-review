@@ -1,7 +1,6 @@
 import { parseConfig } from "./config.js";
 import {
   BOT_SUCCESS_SUMMARY,
-  CHECK_NAME,
   FAILURE_SUMMARY,
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
@@ -231,23 +230,10 @@ export async function run(input: {
   }
   const parsed = parseConfig(input.configurationText);
   if (parsed.kind === "error") return parsed;
-  const publish = async (
-    conclusion: CheckConclusion,
-    summary: string,
-  ): Promise<void> => {
-    await input.github.publishCheck({
-      name: CHECK_NAME,
-      headSha: input.pullRequest.headSha,
-      conclusion,
-      title: CHECK_NAME,
-      summary,
-    });
-  };
   const planned = buildReviewerRequests(parsed.config, input.pullRequest);
   if (planned.kind === "error") {
     const check = buildConclusion(parsed.config, input.pullRequest);
     if (check.conclusion === "success") {
-      await publish(check.conclusion, check.summary);
       return {
         kind: "completed",
         conclusion: "success",
@@ -255,19 +241,21 @@ export async function run(input: {
         requested: [],
       };
     }
-    await publish("failure", planned.message);
     return planned;
   }
-  if (planned.reviewers.length > 0) {
-    await input.github.requestReviewers({ reviewers: planned.reviewers });
+  const requested =
+    input.pullRequest.fork || planned.reviewers.length === 0
+      ? []
+      : planned.reviewers;
+  if (requested.length > 0) {
+    await input.github.requestReviewers({ reviewers: requested });
   }
   const outcome = buildConclusion(parsed.config, input.pullRequest);
-  await publish(outcome.conclusion, outcome.summary);
   return {
     kind: "completed",
     conclusion: outcome.conclusion,
     summary: outcome.summary,
-    requested: planned.reviewers,
+    requested,
   };
 }
 
