@@ -690,11 +690,28 @@ describe("base branch configuration and job result", () => {
 
   it("fails when the base branch has no configuration", async () => {
     const { url, hits } = await listenMain({});
+    const lines: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return write(chunk);
+    };
 
-    await runMain(url);
+    try {
+      await runMain(url);
+    } finally {
+      process.stdout.write = write;
+    }
 
+    const output = lines.join("");
     expect(hits.some((hit) => hit.path.endsWith("/requested_reviewers"))).toBe(
       false,
+    );
+    expect(output).toContain("The pull request is ready for review.");
+    expect(output).toContain("The pull request is not a fork.");
+    expect(output).toContain("Head commit:");
+    expect(output).toContain(
+      "Failing step: Configuration file not found at .github/action-review.yml on the base branch.",
     );
     expect(process.exitCode).toBe(1);
   });

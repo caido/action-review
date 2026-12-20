@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildFailureOutput,
+  buildPullRequestChainLines,
+  buildReviewChainLines,
+} from "./chain.js";
+import { parseConfig } from "./config.js";
+import {
   type AccountLogin,
+  type Config,
   type GitHub,
   type Login,
   type PullRequest,
@@ -25,17 +32,23 @@ groups:
       - login: eve
 `;
 
-function login(value: string): Login {
+function parseTestConfig(text: string): Config {
+  const parsed = parseConfig(text);
+  if (parsed.kind === "error") throw new Error(parsed.message);
+  return parsed.config;
+}
+
+function parseLogin(value: string): Login {
   if (!isLogin(value)) throw new Error(`Not a username: ${value}`);
   return value;
 }
 
-function accountLogin(value: string): AccountLogin {
+function parseAccountLogin(value: string): AccountLogin {
   if (!isAccountLogin(value)) throw new Error(`Not a login: ${value}`);
   return value;
 }
 
-function createPullRequest(
+function buildPullRequest(
   input: {
     readonly number?: number;
     readonly draft?: boolean;
@@ -49,16 +62,16 @@ function createPullRequest(
   return {
     number: input.number ?? 1,
     draft: input.draft ?? false,
-    authorLogin: accountLogin(input.authorLogin ?? "zed"),
+    authorLogin: parseAccountLogin(input.authorLogin ?? "zed"),
     headSha: input.headSha ?? "abc123",
     baseSha: "base123",
     fork: input.fork ?? false,
-    requestedReviewers: (input.requestedReviewers ?? []).map(accountLogin),
+    requestedReviewers: (input.requestedReviewers ?? []).map(parseAccountLogin),
     reviews: input.reviews ?? [],
   };
 }
 
-function createGitHub(): GitHub {
+function buildGitHub(): GitHub {
   return {
     async requestReviewers() {
       return undefined;
@@ -66,7 +79,7 @@ function createGitHub(): GitHub {
   };
 }
 
-function collectReport() {
+function buildReportCollector() {
   const notes: string[] = [];
   const failures: string[] = [];
   return {
@@ -85,11 +98,11 @@ function collectReport() {
 
 describe("review chain logs", () => {
   it("logs the full review chain and names the missing code owner approval", async () => {
-    const collected = collectReport();
+    const collected = buildReportCollector();
     const result = await run({
       configurationText,
-      pullRequest: createPullRequest(),
-      github: createGitHub(),
+      pullRequest: buildPullRequest(),
+      github: buildGitHub(),
     });
 
     reportRun(result, collected.report);
@@ -120,32 +133,32 @@ describe("review chain logs", () => {
   });
 
   it("logs a passing chain without a failing step", async () => {
-    const collected = collectReport();
+    const collected = buildReportCollector();
     const result = await run({
       configurationText,
-      pullRequest: createPullRequest({
+      pullRequest: buildPullRequest({
         reviews: [
           {
-            login: login("ann"),
+            login: parseLogin("ann"),
             state: "APPROVED",
             submittedAt: "2026-12-01T00:00:00Z",
             commitId: "abc123",
           },
           {
-            login: login("dee"),
+            login: parseLogin("dee"),
             state: "APPROVED",
             submittedAt: "2026-12-02T00:00:00Z",
             commitId: "abc123",
           },
           {
-            login: accountLogin("coderabbitai[bot]"),
+            login: parseAccountLogin("coderabbitai[bot]"),
             state: "APPROVED",
             submittedAt: "2026-12-03T00:00:00Z",
             commitId: "abc123",
           },
         ],
       }),
-      github: createGitHub(),
+      github: buildGitHub(),
     });
 
     reportRun(result, collected.report);
@@ -164,21 +177,21 @@ describe("review chain logs", () => {
   });
 
   it("logs draft and fork state on the chain", async () => {
-    const draft = collectReport();
+    const draft = buildReportCollector();
     reportRun(
       await run({
         configurationText,
-        pullRequest: createPullRequest({ draft: true }),
-        github: createGitHub(),
+        pullRequest: buildPullRequest({ draft: true }),
+        github: buildGitHub(),
       }),
       draft.report,
     );
-    const fork = collectReport();
+    const fork = buildReportCollector();
     reportRun(
       await run({
         configurationText,
-        pullRequest: createPullRequest({ fork: true }),
-        github: createGitHub(),
+        pullRequest: buildPullRequest({ fork: true }),
+        github: buildGitHub(),
       }),
       fork.report,
     );
@@ -190,26 +203,26 @@ describe("review chain logs", () => {
   });
 
   it("names a missing required bot as the failing step after a code owner approves", async () => {
-    const collected = collectReport();
+    const collected = buildReportCollector();
     const result = await run({
       configurationText,
-      pullRequest: createPullRequest({
+      pullRequest: buildPullRequest({
         reviews: [
           {
-            login: login("ann"),
+            login: parseLogin("ann"),
             state: "APPROVED",
             submittedAt: "2026-12-01T00:00:00Z",
             commitId: "abc123",
           },
           {
-            login: login("dee"),
+            login: parseLogin("dee"),
             state: "APPROVED",
             submittedAt: "2026-12-02T00:00:00Z",
             commitId: "abc123",
           },
         ],
       }),
-      github: createGitHub(),
+      github: buildGitHub(),
     });
 
     reportRun(result, collected.report);
@@ -227,21 +240,21 @@ describe("review chain logs", () => {
   });
 
   it("logs a later group's head approval before that stage is requested", async () => {
-    const collected = collectReport();
+    const collected = buildReportCollector();
     reportRun(
       await run({
         configurationText,
-        pullRequest: createPullRequest({
+        pullRequest: buildPullRequest({
           reviews: [
             {
-              login: login("dee"),
+              login: parseLogin("dee"),
               state: "APPROVED",
               submittedAt: "2026-12-01T00:00:00Z",
               commitId: "abc123",
             },
           ],
         }),
-        github: createGitHub(),
+        github: buildGitHub(),
       }),
       collected.report,
     );
@@ -255,7 +268,7 @@ describe("review chain logs", () => {
   });
 
   it("logs author fallback and names that group when it has not approved", async () => {
-    const collected = collectReport();
+    const collected = buildReportCollector();
     const result = await run({
       configurationText: `
 groups:
@@ -266,8 +279,8 @@ groups:
     reviewers:
       - login: dee
 `,
-      pullRequest: createPullRequest({ authorLogin: "dee" }),
-      github: createGitHub(),
+      pullRequest: buildPullRequest({ authorLogin: "dee" }),
+      github: buildGitHub(),
     });
 
     reportRun(result, collected.report);
@@ -285,7 +298,7 @@ groups:
   });
 
   it("includes the review chain when a stage has no eligible reviewer", async () => {
-    const collected = collectReport();
+    const collected = buildReportCollector();
     const result = await run({
       configurationText: `
 groups:
@@ -293,8 +306,8 @@ groups:
     reviewers:
       - login: ann
 `,
-      pullRequest: createPullRequest({ authorLogin: "ann" }),
-      github: createGitHub(),
+      pullRequest: buildPullRequest({ authorLogin: "ann" }),
+      github: buildGitHub(),
     });
 
     reportRun(result, collected.report);
@@ -311,5 +324,50 @@ groups:
         "Failing step: Stage 1 has no reviewer who is not the pull request author.",
       ].join("\n"),
     ]);
+  });
+});
+
+describe("review chain lines", () => {
+  it("builds the pull request draft, fork, and head commit lines", () => {
+    expect(buildPullRequestChainLines(buildPullRequest())).toEqual([
+      "The pull request is ready for review.",
+      "The pull request is not a fork.",
+      "Head commit: abc123",
+    ]);
+    expect(
+      buildPullRequestChainLines(buildPullRequest({ draft: true, fork: true })),
+    ).toEqual([
+      "The pull request is a draft.",
+      "The pull request is a fork.",
+      "Head commit: abc123",
+    ]);
+  });
+
+  it("builds bot, group, and fallback lines for the full review chain", () => {
+    expect(
+      buildReviewChainLines({
+        config: parseTestConfig(configurationText),
+        pullRequest: buildPullRequest(),
+      }),
+    ).toEqual([
+      "The pull request is ready for review.",
+      "The pull request is not a fork.",
+      "Head commit: abc123",
+      "Required bot coderabbitai[bot]: has not approved the head commit.",
+      "Priority 1 reviewers: ann has not approved the head commit; bob has not approved the head commit. Selected reviewer: ann.",
+      "Priority 2 reviewers: dee has not approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
+      "Author fallback: none.",
+    ]);
+  });
+
+  it("appends the failing step to the review chain", () => {
+    expect(
+      buildFailureOutput({
+        chain: ["Head commit: abc123"],
+        failingStep: "No code owner has approved the head commit.",
+      }),
+    ).toBe(
+      "Head commit: abc123\nFailing step: No code owner has approved the head commit.",
+    );
   });
 });

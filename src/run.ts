@@ -32,32 +32,34 @@ type ReviewerPlan =
   | { readonly kind: "request"; readonly reviewers: readonly Login[] }
   | { readonly kind: "error"; readonly message: string };
 
-function buildReviewerRequests(
-  config: Config,
-  pullRequest: PullRequest,
-): ReviewerPlan {
-  if (pullRequest.draft) return { kind: "request", reviewers: [] };
-  for (let index = 0; index < config.groups.length; index += 1) {
-    const group = config.groups[index];
+function buildReviewerRequests(input: {
+  readonly config: Config;
+  readonly pullRequest: PullRequest;
+}): ReviewerPlan {
+  if (input.pullRequest.draft) return { kind: "request", reviewers: [] };
+  for (let index = 0; index < input.config.groups.length; index += 1) {
+    const group = input.config.groups[index];
     if (group === undefined) continue;
-    const earlier = config.groups.slice(0, index);
+    const earlier = input.config.groups.slice(0, index);
     if (
-      !earlier.every((stage) => isStageFinished({ group: stage, pullRequest }))
+      !earlier.every((stage) =>
+        isStageFinished({ group: stage, pullRequest: input.pullRequest }),
+      )
     ) {
       break;
     }
-    if (isStageFinished({ group, pullRequest })) continue;
+    if (isStageFinished({ group, pullRequest: input.pullRequest })) continue;
     const reviewer = getStageReviewer({
       group,
-      pullRequestNumber: pullRequest.number,
-      authorLogin: pullRequest.authorLogin,
+      pullRequestNumber: input.pullRequest.number,
+      authorLogin: input.pullRequest.authorLogin,
     });
     if (reviewer === undefined) {
       const approvers = getApprovingLogins({
-        config,
-        authorLogin: pullRequest.authorLogin,
+        config: input.config,
+        authorLogin: input.pullRequest.authorLogin,
       });
-      if (index === config.groups.length - 1 && approvers.length > 0) {
+      if (index === input.config.groups.length - 1 && approvers.length > 0) {
         break;
       }
       return {
@@ -65,15 +67,15 @@ function buildReviewerRequests(
         message: `Stage ${index + 1} has no reviewer who is not the pull request author.`,
       };
     }
-    const alreadyRequested = pullRequest.requestedReviewers.some((login) =>
-      sameLogin(login, reviewer.login),
+    const alreadyRequested = input.pullRequest.requestedReviewers.some(
+      (login) => sameLogin(login, reviewer.login),
     );
     if (
       alreadyRequested ||
       isApproved({
-        reviews: pullRequest.reviews,
+        reviews: input.pullRequest.reviews,
         login: reviewer.login,
-        headSha: pullRequest.headSha,
+        headSha: input.pullRequest.headSha,
       })
     ) {
       return { kind: "request", reviewers: [] };
@@ -88,54 +90,57 @@ function buildBotFailureSummary(logins: readonly AccountLogin[]): string {
   return `${logins.join(", ")} ${verb} not approved the head commit.`;
 }
 
-function getMissingBots(
-  config: Config,
-  pullRequest: PullRequest,
-): readonly AccountLogin[] {
-  return config.bots.filter(
+function getMissingBots(input: {
+  readonly config: Config;
+  readonly pullRequest: PullRequest;
+}): readonly AccountLogin[] {
+  return input.config.bots.filter(
     (login) =>
       !isApproved({
-        reviews: pullRequest.reviews,
+        reviews: input.pullRequest.reviews,
         login,
-        headSha: pullRequest.headSha,
+        headSha: input.pullRequest.headSha,
       }),
   );
 }
 
-function isHumanApproved(config: Config, pullRequest: PullRequest): boolean {
+function isHumanApproved(input: {
+  readonly config: Config;
+  readonly pullRequest: PullRequest;
+}): boolean {
   return getApprovingLogins({
-    config,
-    authorLogin: pullRequest.authorLogin,
+    config: input.config,
+    authorLogin: input.pullRequest.authorLogin,
   }).some((login) =>
     isApproved({
-      reviews: pullRequest.reviews,
+      reviews: input.pullRequest.reviews,
       login,
-      headSha: pullRequest.headSha,
+      headSha: input.pullRequest.headSha,
     }),
   );
 }
 
-function buildConclusion(
-  config: Config,
-  pullRequest: PullRequest,
-): {
+function buildConclusion(input: {
+  readonly config: Config;
+  readonly pullRequest: PullRequest;
+}): {
   readonly conclusion: CheckConclusion;
   readonly summary: string;
 } {
-  const humanApproved = isHumanApproved(config, pullRequest);
-  const missingBots = getMissingBots(config, pullRequest);
+  const humanApproved = isHumanApproved(input);
+  const missingBots = getMissingBots(input);
   const fallback = isFallbackGroup({
-    config,
-    authorLogin: pullRequest.authorLogin,
+    config: input.config,
+    authorLogin: input.pullRequest.authorLogin,
   });
   if (humanApproved && missingBots.length === 0) {
-    if (fallback && config.bots.length > 0) {
+    if (fallback && input.config.bots.length > 0) {
       return { conclusion: "success", summary: FALLBACK_BOT_SUCCESS_SUMMARY };
     }
     if (fallback) {
       return { conclusion: "success", summary: FALLBACK_SUCCESS_SUMMARY };
     }
-    if (config.bots.length > 0) {
+    if (input.config.bots.length > 0) {
       return { conclusion: "success", summary: BOT_SUCCESS_SUMMARY };
     }
     return { conclusion: "success", summary: SUCCESS_SUMMARY };
@@ -157,11 +162,8 @@ function buildFailingStep(input: {
   readonly pullRequest: PullRequest;
   readonly summary: string;
 }): string {
-  const missingBots = getMissingBots(input.config, input.pullRequest);
-  if (
-    !isHumanApproved(input.config, input.pullRequest) &&
-    missingBots.length > 0
-  ) {
+  const missingBots = getMissingBots(input);
+  if (!isHumanApproved(input) && missingBots.length > 0) {
     return `${input.summary} ${buildBotFailureSummary(missingBots)}`;
   }
   return input.summary;
@@ -198,9 +200,15 @@ export async function run(input: {
     config: parsed.config,
     pullRequest: input.pullRequest,
   });
-  const planned = buildReviewerRequests(parsed.config, input.pullRequest);
+  const planned = buildReviewerRequests({
+    config: parsed.config,
+    pullRequest: input.pullRequest,
+  });
   if (planned.kind === "error") {
-    const check = buildConclusion(parsed.config, input.pullRequest);
+    const check = buildConclusion({
+      config: parsed.config,
+      pullRequest: input.pullRequest,
+    });
     if (check.conclusion === "success") {
       return {
         kind: "completed",
@@ -208,7 +216,6 @@ export async function run(input: {
         summary: check.summary,
         requested: [],
         chain,
-        failingStep: check.summary,
       };
     }
     return { ...planned, chain };
@@ -228,21 +235,30 @@ export async function run(input: {
       return { kind: "error", message, chain };
     }
   }
-  const outcome = buildConclusion(parsed.config, input.pullRequest);
+  const outcome = buildConclusion({
+    config: parsed.config,
+    pullRequest: input.pullRequest,
+  });
+  if (outcome.conclusion === "success") {
+    return {
+      kind: "completed",
+      conclusion: "success",
+      summary: outcome.summary,
+      requested,
+      chain,
+    };
+  }
   return {
     kind: "completed",
-    conclusion: outcome.conclusion,
+    conclusion: "failure",
     summary: outcome.summary,
     requested,
     chain,
-    failingStep:
-      outcome.conclusion === "failure"
-        ? buildFailingStep({
-            config: parsed.config,
-            pullRequest: input.pullRequest,
-            summary: outcome.summary,
-          })
-        : outcome.summary,
+    failingStep: buildFailingStep({
+      config: parsed.config,
+      pullRequest: input.pullRequest,
+      summary: outcome.summary,
+    }),
   };
 }
 

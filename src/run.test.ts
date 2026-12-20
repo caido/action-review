@@ -100,7 +100,7 @@ function createHistory(initial: PullRequest) {
   };
 }
 
-function withoutLogFields(result: RunResult) {
+function toResultWithoutLogFields(result: RunResult) {
   if (result.kind === "error") {
     return { kind: result.kind, message: result.message };
   }
@@ -126,7 +126,7 @@ describe("staged reviewer requests", () => {
 
     const result = await requestCurrentStage(history);
 
-    expect(withoutLogFields(result)).toEqual({
+    expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
       conclusion: "failure",
       summary: "No code owner has approved the head commit.",
@@ -399,7 +399,7 @@ groups:
       github: history.github,
     });
 
-    expect(withoutLogFields(result)).toEqual({
+    expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
       conclusion: "success",
       summary: "A code owner has approved the head commit.",
@@ -423,7 +423,7 @@ groups:
       github: history.github,
     });
 
-    expect(withoutLogFields(result)).toEqual({
+    expect(toResultWithoutLogFields(result)).toEqual({
       kind: "error",
       message: "Stage 1 has no reviewer who is not the pull request author.",
     });
@@ -474,16 +474,16 @@ groups:
       github,
     });
 
-    expect(withoutLogFields(team)).toEqual({
+    expect(toResultWithoutLogFields(team)).toEqual({
       kind: "error",
       message:
         "groups[0].reviewers[0].login must be a GitHub username, not a team.",
     });
-    expect(withoutLogFields(approve)).toEqual({
+    expect(toResultWithoutLogFields(approve)).toEqual({
       kind: "error",
       message: "groups[0].reviewers[0] has unknown field approve.",
     });
-    expect(withoutLogFields(repeated)).toEqual({
+    expect(toResultWithoutLogFields(repeated)).toEqual({
       kind: "error",
       message: "priority 1 is used by more than one group.",
     });
@@ -679,7 +679,7 @@ groups:
       }),
     );
 
-    expect(results.map(withoutLogFields)).toEqual([
+    expect(results.map(toResultWithoutLogFields)).toEqual([
       {
         kind: "completed",
         conclusion: "failure",
@@ -1004,11 +1004,11 @@ groups:
       github: history.github,
     });
 
-    expect(withoutLogFields(human)).toEqual({
+    expect(toResultWithoutLogFields(human)).toEqual({
       kind: "error",
       message: "bots[0] must be a bot login.",
     });
-    expect(withoutLogFields(repeated)).toEqual({
+    expect(toResultWithoutLogFields(repeated)).toEqual({
       kind: "error",
       message: "bots lists CodeRabbitAI[bot] more than once.",
     });
@@ -1028,7 +1028,7 @@ groups:
       github: history.github,
     });
 
-    expect(withoutLogFields(result)).toEqual({
+    expect(toResultWithoutLogFields(result)).toEqual({
       kind: "error",
       message:
         "groups[0].reviewers[0].login must be a GitHub username, not a team.",
@@ -1067,7 +1067,7 @@ groups:
 
     const result = await requestCurrentStage(history);
 
-    expect(withoutLogFields(result)).toEqual({
+    expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
       conclusion: "failure",
       summary: "No code owner has approved the head commit.",
@@ -1087,7 +1087,7 @@ groups:
 
     const result = await requestCurrentStage(history);
 
-    expect(withoutLogFields(result)).toEqual({
+    expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
       conclusion: "success",
       summary: "A code owner has approved the head commit.",
