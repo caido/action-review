@@ -106,3 +106,7 @@ export const BOT_SUCCESS_SUMMARY =
   "A code owner and the required bots have approved the head commit.";
 export const FALLBACK_BOT_SUCCESS_SUMMARY =
   "The next lower-priority group and the required bots have approved the head commit.";
+export const SOLO_AUTHOR_SUCCESS_SUMMARY =
+  "The pull request author is the only configured username.";
+export const SOLO_AUTHOR_BOT_SUCCESS_SUMMARY =
+  "The required bots have approved the head commit.";

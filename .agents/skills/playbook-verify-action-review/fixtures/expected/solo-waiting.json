@@ -1,0 +1,17 @@
+[
+  {
+    "method": "GET",
+    "path": "/repos/acme/widgets/pulls/1",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/repos/acme/widgets/pulls/1/reviews?per_page=100&page=1",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/repos/acme/widgets/contents/.github%2Faction-review.yml?ref=base123",
+    "body": null
+  }
+]

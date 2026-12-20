@@ -5,6 +5,8 @@ import {
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
   FALLBACK_SUCCESS_SUMMARY,
+  SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
+  SOLO_AUTHOR_SUCCESS_SUMMARY,
   SUCCESS_SUMMARY,
   type AccountLogin,
   type CheckConclusion,
@@ -109,12 +111,16 @@ function getApprovingLogins(
   return [];
 }
 
+function isSoloAuthor(config: Config, authorLogin: AccountLogin): boolean {
+  return getApprovingLogins(config, authorLogin).length === 0;
+}
+
 function isFallbackGroup(config: Config, authorLogin: AccountLogin): boolean {
   const top = lastGroup(config.groups);
   const authorOnly = top.reviewers.every((reviewer) =>
     sameLogin(reviewer.login, authorLogin),
   );
-  return authorOnly && getApprovingLogins(config, authorLogin).length > 0;
+  return authorOnly && !isSoloAuthor(config, authorLogin);
 }
 
 type ReviewerPlan =
@@ -140,8 +146,10 @@ function buildReviewerRequests(
       pullRequest.authorLogin,
     );
     if (reviewer === undefined) {
-      const approvers = getApprovingLogins(config, pullRequest.authorLogin);
-      if (index === config.groups.length - 1 && approvers.length > 0) {
+      if (isSoloAuthor(config, pullRequest.authorLogin)) {
+        return { kind: "request", reviewers: [] };
+      }
+      if (index === config.groups.length - 1) {
         break;
       }
       return {
@@ -184,6 +192,22 @@ function buildConclusion(
     (login) => !hasApproved(pullRequest.reviews, login, headSha),
   );
   const fallback = isFallbackGroup(config, pullRequest.authorLogin);
+  const soloAuthor = isSoloAuthor(config, pullRequest.authorLogin);
+  if (soloAuthor && missingBots.length === 0) {
+    if (config.bots.length > 0) {
+      return {
+        conclusion: "success",
+        summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
+      };
+    }
+    return { conclusion: "success", summary: SOLO_AUTHOR_SUCCESS_SUMMARY };
+  }
+  if (soloAuthor) {
+    return {
+      conclusion: "failure",
+      summary: buildBotFailureSummary(missingBots),
+    };
+  }
   if (humanApproved && missingBots.length === 0) {
     if (fallback && config.bots.length > 0) {
       return { conclusion: "success", summary: FALLBACK_BOT_SUCCESS_SUMMARY };

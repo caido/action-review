@@ -42,3 +42,4 @@ Each feature file starts with an H1 and one paragraph of user-visible behavior. 
 - [Return to ready](./ready-again.md) covers ready, draft, and ready without a duplicate request.
 - [Read the base branch configuration](./base-branch-config.md) covers a pull request whose workspace file differs from the base branch.
 - [Skip fork reviewer requests](./fork-review.md) covers a fork pull request that skips reviewer requests and still reports the job result.
+- [Pass when the author is the only configured username](./solo-author.md) covers a pull request whose author is the only configured username.

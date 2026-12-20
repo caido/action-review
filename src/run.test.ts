@@ -391,7 +391,7 @@ groups:
     expect(history.requestCalls).toEqual([]);
   });
 
-  it("fails the named check when the only reviewer is the author", async () => {
+  it("passes immediately when the author is the only configured username and bots is empty", async () => {
     const history = createHistory(createPullRequest({ authorLogin: "ann" }));
     const text = `
 groups:
@@ -407,8 +407,10 @@ groups:
     });
 
     expect(result).toEqual({
-      kind: "error",
-      message: "Stage 1 has no reviewer who is not the pull request author.",
+      kind: "completed",
+      conclusion: "success",
+      summary: "The pull request author is the only configured username.",
+      requested: [],
     });
     expect(history.requestCalls).toEqual([]);
   });
@@ -1075,6 +1077,182 @@ groups:
       conclusion: "success",
       summary: "A code owner has approved the head commit.",
       requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
+  });
+
+  it("still requires a human and every bot when someone else opens the pull request", async () => {
+    const history = createHistory(createPullRequest());
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+
+    const botOnly = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("dee"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    const both = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(botOnly).toMatchObject({
+      conclusion: "failure",
+      summary: "No code owner has approved the head commit.",
+    });
+    expect(both).toMatchObject({
+      conclusion: "success",
+      summary:
+        "A code owner and the required bots have approved the head commit.",
+    });
+  });
+
+  it("requires every configured bot when the author is the only configured username", async () => {
+    const history = createHistory(
+      createPullRequest({ authorLogin: "Corb3nik" }),
+    );
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: Corb3nik
+`;
+    const waiting = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "old123",
+    });
+    const stale = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(waiting).toEqual({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "coderabbitai[bot] has not approved the head commit.",
+      requested: [],
+    });
+    expect(stale).toEqual({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "coderabbitai[bot] has not approved the head commit.",
+      requested: [],
+    });
+    expect(approved).toEqual({
+      kind: "completed",
+      conclusion: "success",
+      summary: "The required bots have approved the head commit.",
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
+  });
+
+  it("still requires a lower-group human when the author is the only code owner", async () => {
+    const history = createHistory(createPullRequest({ authorLogin: "dee" }));
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+  - priority: 2
+    reviewers:
+      - login: dee
+`;
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "abc123",
+    });
+    const botOnly = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("ann"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    const approved = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(botOnly).toMatchObject({
+      conclusion: "failure",
+      summary:
+        "The next lower-priority group has not approved the head commit.",
+    });
+    expect(approved).toMatchObject({
+      conclusion: "success",
+      summary:
+        "The next lower-priority group and the required bots have approved the head commit.",
+    });
+  });
+
+  it("rejects a mode field in the configuration", async () => {
+    const history = createHistory(createPullRequest());
+
+    const result = await run({
+      configurationText: `
+mode: human-or-bot
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee
+`,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(result).toEqual({
+      kind: "error",
+      message: "The configuration has unknown field mode.",
     });
     expect(history.requestCalls).toEqual([]);
   });

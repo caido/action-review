@@ -1,0 +1,10 @@
+{
+  "number": 1,
+  "draft": false,
+  "author": "dee",
+  "sha": "abc123",
+  "requested": [],
+  "reviews": [],
+  "headRepo": "acme/widgets",
+  "baseSha": "base123"
+}

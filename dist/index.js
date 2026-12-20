@@ -17416,6 +17416,8 @@ const FALLBACK_FAILURE_SUMMARY = "The next lower-priority group has not approved
 const FALLBACK_SUCCESS_SUMMARY = "The next lower-priority group has approved the head commit.";
 const BOT_SUCCESS_SUMMARY = "A code owner and the required bots have approved the head commit.";
 const FALLBACK_BOT_SUCCESS_SUMMARY = "The next lower-priority group and the required bots have approved the head commit.";
+const SOLO_AUTHOR_SUCCESS_SUMMARY = "The pull request author is the only configured username.";
+const SOLO_AUTHOR_BOT_SUCCESS_SUMMARY = "The required bots have approved the head commit.";
 
 // node_modules/.pnpm/@actions+github@9.1.1/node_modules/@actions/github/lib/context.js
 var Context = class {
@@ -27967,8 +27969,11 @@ function getApprovingLogins(config, authorLogin) {
 	}
 	return [];
 }
+function isSoloAuthor(config, authorLogin) {
+	return getApprovingLogins(config, authorLogin).length === 0;
+}
 function isFallbackGroup(config, authorLogin) {
-	return lastGroup(config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, authorLogin)) && getApprovingLogins(config, authorLogin).length > 0;
+	return lastGroup(config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, authorLogin)) && !isSoloAuthor(config, authorLogin);
 }
 function buildReviewerRequests(config, pullRequest) {
 	if (pullRequest.draft) return {
@@ -27982,8 +27987,11 @@ function buildReviewerRequests(config, pullRequest) {
 		if (isStageFinished(group, pullRequest)) continue;
 		const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
 		if (reviewer === void 0) {
-			const approvers = getApprovingLogins(config, pullRequest.authorLogin);
-			if (index === config.groups.length - 1 && approvers.length > 0) break;
+			if (isSoloAuthor(config, pullRequest.authorLogin)) return {
+				kind: "request",
+				reviewers: []
+			};
+			if (index === config.groups.length - 1) break;
 			return {
 				kind: "error",
 				message: `Stage ${index + 1} has no reviewer who is not the pull request author.`
@@ -28012,6 +28020,21 @@ function buildConclusion(config, pullRequest) {
 	const humanApproved = getApprovingLogins(config, pullRequest.authorLogin).some((login) => hasApproved(pullRequest.reviews, login, headSha));
 	const missingBots = config.bots.filter((login) => !hasApproved(pullRequest.reviews, login, headSha));
 	const fallback = isFallbackGroup(config, pullRequest.authorLogin);
+	const soloAuthor = isSoloAuthor(config, pullRequest.authorLogin);
+	if (soloAuthor && missingBots.length === 0) {
+		if (config.bots.length > 0) return {
+			conclusion: "success",
+			summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY
+		};
+		return {
+			conclusion: "success",
+			summary: SOLO_AUTHOR_SUCCESS_SUMMARY
+		};
+	}
+	if (soloAuthor) return {
+		conclusion: "failure",
+		summary: buildBotFailureSummary(missingBots)
+	};
 	if (humanApproved && missingBots.length === 0) {
 		if (fallback && config.bots.length > 0) return {
 			conclusion: "success",
