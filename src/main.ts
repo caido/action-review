@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { getInput, info, setFailed } from "@actions/core";
 
+import { buildFailureOutput, buildPullRequestChainLines } from "./chain.js";
 import { isLogin } from "./domain.js";
 import { createGitHub } from "./github.js";
 import { isRecord } from "./record.js";
@@ -89,12 +90,22 @@ export async function main(): Promise<void> {
       number,
     });
     const pullRequest = await github.getPullRequest();
-    const configurationText = await github.getConfiguration({
-      path: configurationPath,
-      ref: pullRequest.baseSha,
-    });
-    const result = await run({ configurationText, pullRequest, github });
-    reportRun(result, { fail: setFailed, note: info });
+    try {
+      const configurationText = await github.getConfiguration({
+        path: configurationPath,
+        ref: pullRequest.baseSha,
+      });
+      const result = await run({ configurationText, pullRequest, github });
+      reportRun(result, { fail: setFailed, note: info });
+    } catch (caught: unknown) {
+      const message =
+        caught instanceof Error ? caught.message : "The action failed.";
+      const chain = buildPullRequestChainLines(pullRequest);
+      for (const line of chain) {
+        info(line);
+      }
+      setFailed(buildFailureOutput({ chain, failingStep: message }));
+    }
   } catch (caught: unknown) {
     const message =
       caught instanceof Error ? caught.message : "The action failed.";

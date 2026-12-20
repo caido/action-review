@@ -87,13 +87,23 @@ export type GitHub = {
 export type RunResult =
   | {
       readonly kind: "completed";
-      readonly conclusion: CheckConclusion;
+      readonly conclusion: "success";
       readonly summary: string;
       readonly requested: readonly Login[];
+      readonly chain: readonly string[];
+    }
+  | {
+      readonly kind: "completed";
+      readonly conclusion: "failure";
+      readonly summary: string;
+      readonly requested: readonly Login[];
+      readonly chain: readonly string[];
+      readonly failingStep: string;
     }
   | {
       readonly kind: "error";
       readonly message: string;
+      readonly chain: readonly string[];
     };
 
 export const FAILURE_SUMMARY = "No code owner has approved the head commit.";
