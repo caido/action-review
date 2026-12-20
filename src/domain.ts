@@ -91,6 +91,7 @@ export type RunResult =
       readonly summary: string;
       readonly requested: readonly Login[];
       readonly chain: readonly string[];
+      readonly failingStep: string;
     }
   | {
       readonly kind: "error";

@@ -9,7 +9,7 @@ import {
   sameLogin,
 } from "./domain.js";
 
-function lastGroup(groups: readonly [Group, ...Group[]]): Group {
+function getLastGroup(groups: readonly [Group, ...Group[]]): Group {
   const group = groups[groups.length - 1];
   if (group === undefined) {
     throw new Error("The configuration has no groups.");
@@ -17,13 +17,13 @@ function lastGroup(groups: readonly [Group, ...Group[]]): Group {
   return group;
 }
 
-export function hasApproved(
-  reviews: readonly SubmittedReview[],
-  login: AccountLogin,
-  headSha: string,
-): boolean {
-  const matching = reviews.flatMap((review, index) =>
-    sameLogin(review.login, login) ? [{ review, index }] : [],
+export function isApproved(input: {
+  readonly reviews: readonly SubmittedReview[];
+  readonly login: AccountLogin;
+  readonly headSha: string;
+}): boolean {
+  const matching = input.reviews.flatMap((review, index) =>
+    sameLogin(review.login, input.login) ? [{ review, index }] : [],
   );
   matching.sort((left, right) => {
     if (left.review.submittedAt < right.review.submittedAt) return -1;
@@ -34,7 +34,7 @@ export function hasApproved(
   for (const entry of matching) {
     switch (entry.review.state) {
       case "APPROVED":
-        approved = entry.review.commitId === headSha;
+        approved = entry.review.commitId === input.headSha;
         break;
       case "CHANGES_REQUESTED":
       case "DISMISSED":
@@ -52,46 +52,53 @@ export function hasApproved(
   return approved;
 }
 
-export function reviewerForStage(
-  group: Group,
-  pullRequestNumber: number,
-  authorLogin: AccountLogin,
-): Reviewer | undefined {
-  const count = group.reviewers.length;
+export function getStageReviewer(input: {
+  readonly group: Group;
+  readonly pullRequestNumber: number;
+  readonly authorLogin: AccountLogin;
+}): Reviewer | undefined {
+  const count = input.group.reviewers.length;
   if (count === 0) return undefined;
-  const start = (pullRequestNumber - 1) % count;
+  const start = (input.pullRequestNumber - 1) % count;
   for (let offset = 0; offset < count; offset += 1) {
-    const reviewer = group.reviewers[(start + offset) % count];
-    if (reviewer !== undefined && !sameLogin(reviewer.login, authorLogin)) {
+    const reviewer = input.group.reviewers[(start + offset) % count];
+    if (
+      reviewer !== undefined &&
+      !sameLogin(reviewer.login, input.authorLogin)
+    ) {
       return reviewer;
     }
   }
   return undefined;
 }
 
-export function isStageFinished(
-  group: Group,
-  pullRequest: PullRequest,
-): boolean {
-  const reviewer = reviewerForStage(
-    group,
-    pullRequest.number,
-    pullRequest.authorLogin,
-  );
+export function isStageFinished(input: {
+  readonly group: Group;
+  readonly pullRequest: PullRequest;
+}): boolean {
+  const reviewer = getStageReviewer({
+    group: input.group,
+    pullRequestNumber: input.pullRequest.number,
+    authorLogin: input.pullRequest.authorLogin,
+  });
   if (reviewer === undefined) return false;
-  return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
+  return isApproved({
+    reviews: input.pullRequest.reviews,
+    login: reviewer.login,
+    headSha: input.pullRequest.headSha,
+  });
 }
 
-export function getApprovingLogins(
-  config: Config,
-  authorLogin: AccountLogin,
-): readonly Login[] {
-  const highestFirst = [...config.groups].reverse();
+export function getApprovingLogins(input: {
+  readonly config: Config;
+  readonly authorLogin: AccountLogin;
+}): readonly Login[] {
+  const highestFirst = [...input.config.groups].reverse();
   const top = highestFirst[0];
   if (top === undefined) return [];
   const others = (group: Group): Login[] =>
     group.reviewers.flatMap((reviewer) =>
-      sameLogin(reviewer.login, authorLogin) ? [] : [reviewer.login],
+      sameLogin(reviewer.login, input.authorLogin) ? [] : [reviewer.login],
     );
   const topOthers = others(top);
   if (topOthers.length > 0) return topOthers;
@@ -102,26 +109,32 @@ export function getApprovingLogins(
   return [];
 }
 
-export function isFallbackGroup(
-  config: Config,
-  authorLogin: AccountLogin,
-): boolean {
-  const top = lastGroup(config.groups);
+export function isFallbackGroup(input: {
+  readonly config: Config;
+  readonly authorLogin: AccountLogin;
+}): boolean {
+  const top = getLastGroup(input.config.groups);
   const authorOnly = top.reviewers.every((reviewer) =>
-    sameLogin(reviewer.login, authorLogin),
+    sameLogin(reviewer.login, input.authorLogin),
   );
-  return authorOnly && getApprovingLogins(config, authorLogin).length > 0;
+  return (
+    authorOnly &&
+    getApprovingLogins({
+      config: input.config,
+      authorLogin: input.authorLogin,
+    }).length > 0
+  );
 }
 
-export function getFallbackGroup(
-  config: Config,
-  authorLogin: AccountLogin,
-): Group | undefined {
-  if (!isFallbackGroup(config, authorLogin)) return undefined;
-  const highestFirst = [...config.groups].reverse();
+export function getFallbackGroup(input: {
+  readonly config: Config;
+  readonly authorLogin: AccountLogin;
+}): Group | undefined {
+  if (!isFallbackGroup(input)) return undefined;
+  const highestFirst = [...input.config.groups].reverse();
   for (const group of highestFirst.slice(1)) {
     const others = group.reviewers.filter(
-      (reviewer) => !sameLogin(reviewer.login, authorLogin),
+      (reviewer) => !sameLogin(reviewer.login, input.authorLogin),
     );
     if (others.length > 0) return group;
   }

@@ -1,11 +1,15 @@
 import {
   getApprovingLogins,
-  hasApproved,
+  getStageReviewer,
+  isApproved,
   isFallbackGroup,
   isStageFinished,
-  reviewerForStage,
 } from "./approval.js";
-import { buildFailureOutput, buildReviewChainLines } from "./chain.js";
+import {
+  buildFailureOutput,
+  buildPullRequestChainLines,
+  buildReviewChainLines,
+} from "./chain.js";
 import { parseConfig } from "./config.js";
 import {
   BOT_SUCCESS_SUMMARY,
@@ -37,17 +41,24 @@ function buildReviewerRequests(
     const group = config.groups[index];
     if (group === undefined) continue;
     const earlier = config.groups.slice(0, index);
-    if (!earlier.every((stage) => isStageFinished(stage, pullRequest))) {
+    if (
+      !earlier.every((stage) =>
+        isStageFinished({ group: stage, pullRequest }),
+      )
+    ) {
       break;
     }
-    if (isStageFinished(group, pullRequest)) continue;
-    const reviewer = reviewerForStage(
+    if (isStageFinished({ group, pullRequest })) continue;
+    const reviewer = getStageReviewer({
       group,
-      pullRequest.number,
-      pullRequest.authorLogin,
-    );
+      pullRequestNumber: pullRequest.number,
+      authorLogin: pullRequest.authorLogin,
+    });
     if (reviewer === undefined) {
-      const approvers = getApprovingLogins(config, pullRequest.authorLogin);
+      const approvers = getApprovingLogins({
+        config,
+        authorLogin: pullRequest.authorLogin,
+      });
       if (index === config.groups.length - 1 && approvers.length > 0) {
         break;
       }
@@ -61,7 +72,11 @@ function buildReviewerRequests(
     );
     if (
       alreadyRequested ||
-      hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha)
+      isApproved({
+        reviews: pullRequest.reviews,
+        login: reviewer.login,
+        headSha: pullRequest.headSha,
+      })
     ) {
       return { kind: "request", reviewers: [] };
     }
@@ -75,6 +90,33 @@ function buildBotFailureSummary(logins: readonly AccountLogin[]): string {
   return `${logins.join(", ")} ${verb} not approved the head commit.`;
 }
 
+function getMissingBots(
+  config: Config,
+  pullRequest: PullRequest,
+): readonly AccountLogin[] {
+  return config.bots.filter(
+    (login) =>
+      !isApproved({
+        reviews: pullRequest.reviews,
+        login,
+        headSha: pullRequest.headSha,
+      }),
+  );
+}
+
+function isHumanApproved(config: Config, pullRequest: PullRequest): boolean {
+  return getApprovingLogins({
+    config,
+    authorLogin: pullRequest.authorLogin,
+  }).some((login) =>
+    isApproved({
+      reviews: pullRequest.reviews,
+      login,
+      headSha: pullRequest.headSha,
+    }),
+  );
+}
+
 function buildConclusion(
   config: Config,
   pullRequest: PullRequest,
@@ -82,15 +124,12 @@ function buildConclusion(
   readonly conclusion: CheckConclusion;
   readonly summary: string;
 } {
-  const headSha = pullRequest.headSha;
-  const approvers = getApprovingLogins(config, pullRequest.authorLogin);
-  const humanApproved = approvers.some((login) =>
-    hasApproved(pullRequest.reviews, login, headSha),
-  );
-  const missingBots = config.bots.filter(
-    (login) => !hasApproved(pullRequest.reviews, login, headSha),
-  );
-  const fallback = isFallbackGroup(config, pullRequest.authorLogin);
+  const humanApproved = isHumanApproved(config, pullRequest);
+  const missingBots = getMissingBots(config, pullRequest);
+  const fallback = isFallbackGroup({
+    config,
+    authorLogin: pullRequest.authorLogin,
+  });
   if (humanApproved && missingBots.length === 0) {
     if (fallback && config.bots.length > 0) {
       return { conclusion: "success", summary: FALLBACK_BOT_SUCCESS_SUMMARY };
@@ -115,16 +154,19 @@ function buildConclusion(
   };
 }
 
-function pullRequestChainLines(pullRequest: PullRequest): readonly string[] {
-  return [
-    pullRequest.draft
-      ? "The pull request is a draft."
-      : "The pull request is ready for review.",
-    pullRequest.fork
-      ? "The pull request is a fork."
-      : "The pull request is not a fork.",
-    `Head commit: ${pullRequest.headSha}`,
-  ];
+function buildFailingStep(input: {
+  readonly config: Config;
+  readonly pullRequest: PullRequest;
+  readonly summary: string;
+}): string {
+  const missingBots = getMissingBots(input.config, input.pullRequest);
+  if (
+    !isHumanApproved(input.config, input.pullRequest) &&
+    missingBots.length > 0
+  ) {
+    return `${input.summary} ${buildBotFailureSummary(missingBots)}`;
+  }
+  return input.summary;
 }
 
 export async function run(input: {
@@ -132,7 +174,7 @@ export async function run(input: {
   readonly pullRequest: PullRequest;
   readonly github: GitHub;
 }): Promise<RunResult> {
-  const pullRequestLines = pullRequestChainLines(input.pullRequest);
+  const pullRequestLines = buildPullRequestChainLines(input.pullRequest);
   if (
     !Number.isInteger(input.pullRequest.number) ||
     input.pullRequest.number < 1
@@ -154,7 +196,10 @@ export async function run(input: {
   if (parsed.kind === "error") {
     return { ...parsed, chain: pullRequestLines };
   }
-  const chain = buildReviewChainLines(parsed.config, input.pullRequest);
+  const chain = buildReviewChainLines({
+    config: parsed.config,
+    pullRequest: input.pullRequest,
+  });
   const planned = buildReviewerRequests(parsed.config, input.pullRequest);
   if (planned.kind === "error") {
     const check = buildConclusion(parsed.config, input.pullRequest);
@@ -165,6 +210,7 @@ export async function run(input: {
         summary: check.summary,
         requested: [],
         chain,
+        failingStep: check.summary,
       };
     }
     return { ...planned, chain };
@@ -174,7 +220,15 @@ export async function run(input: {
       ? []
       : planned.reviewers;
   if (requested.length > 0) {
-    await input.github.requestReviewers({ reviewers: requested });
+    try {
+      await input.github.requestReviewers({ reviewers: requested });
+    } catch (caught: unknown) {
+      const message =
+        caught instanceof Error
+          ? caught.message
+          : "The reviewer request failed.";
+      return { kind: "error", message, chain };
+    }
   }
   const outcome = buildConclusion(parsed.config, input.pullRequest);
   return {
@@ -183,6 +237,14 @@ export async function run(input: {
     summary: outcome.summary,
     requested,
     chain,
+    failingStep:
+      outcome.conclusion === "failure"
+        ? buildFailingStep({
+            config: parsed.config,
+            pullRequest: input.pullRequest,
+            summary: outcome.summary,
+          })
+        : outcome.summary,
   };
 }
 
@@ -197,7 +259,9 @@ export function reportRun(
     report.note(line);
   }
   if (result.kind === "error") {
-    report.fail(buildFailureOutput(result.chain, result.message));
+    report.fail(
+      buildFailureOutput({ chain: result.chain, failingStep: result.message }),
+    );
     return;
   }
   report.note(result.summary);
@@ -205,6 +269,11 @@ export function reportRun(
     report.note(`Requested ${login}.`);
   }
   if (result.conclusion === "failure") {
-    report.fail(buildFailureOutput(result.chain, result.summary));
+    report.fail(
+      buildFailureOutput({
+        chain: result.chain,
+        failingStep: result.failingStep,
+      }),
+    );
   }
 }

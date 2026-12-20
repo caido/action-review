@@ -99,8 +99,8 @@ describe("review chain logs", () => {
       "The pull request is not a fork.",
       "Head commit: abc123",
       "Required bot coderabbitai[bot]: has not approved the head commit.",
-      "Priority 1 reviewers: ann, bob. Selected reviewer: ann. Status: waiting for an APPROVED review on the head commit.",
-      "Priority 2 reviewers: dee, eve. Selected reviewer: dee. Status: waiting for an earlier priority group.",
+      "Priority 1 reviewers: ann has not approved the head commit; bob has not approved the head commit. Selected reviewer: ann.",
+      "Priority 2 reviewers: dee has not approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
       "Author fallback: none.",
       "No code owner has approved the head commit.",
       "Requested ann.",
@@ -111,10 +111,10 @@ describe("review chain logs", () => {
         "The pull request is not a fork.",
         "Head commit: abc123",
         "Required bot coderabbitai[bot]: has not approved the head commit.",
-        "Priority 1 reviewers: ann, bob. Selected reviewer: ann. Status: waiting for an APPROVED review on the head commit.",
-        "Priority 2 reviewers: dee, eve. Selected reviewer: dee. Status: waiting for an earlier priority group.",
+        "Priority 1 reviewers: ann has not approved the head commit; bob has not approved the head commit. Selected reviewer: ann.",
+        "Priority 2 reviewers: dee has not approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
         "Author fallback: none.",
-        "Failing step: No code owner has approved the head commit.",
+        "Failing step: No code owner has approved the head commit. coderabbitai[bot] has not approved the head commit.",
       ].join("\n"),
     ]);
   });
@@ -155,8 +155,8 @@ describe("review chain logs", () => {
       "The pull request is not a fork.",
       "Head commit: abc123",
       "Required bot coderabbitai[bot]: approved the head commit.",
-      "Priority 1 reviewers: ann, bob. Selected reviewer: ann. Status: ann approved the head commit.",
-      "Priority 2 reviewers: dee, eve. Selected reviewer: dee. Status: dee approved the head commit.",
+      "Priority 1 reviewers: ann approved the head commit; bob has not approved the head commit. Selected reviewer: ann.",
+      "Priority 2 reviewers: dee approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
       "Author fallback: none.",
       "A code owner and the required bots have approved the head commit.",
     ]);
@@ -222,7 +222,7 @@ describe("review chain logs", () => {
     );
     expect(collected.failures[0]).toContain("Head commit: abc123");
     expect(collected.failures[0]).toContain(
-      "Priority 2 reviewers: dee, eve. Selected reviewer: dee. Status: dee approved the head commit.",
+      "Priority 2 reviewers: dee approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
     );
   });
 
@@ -247,7 +247,7 @@ describe("review chain logs", () => {
     );
 
     expect(collected.notes).toContain(
-      "Priority 2 reviewers: dee, eve. Selected reviewer: dee. Status: dee approved the head commit.",
+      "Priority 2 reviewers: dee approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
     );
     expect(collected.failures[0]).toContain(
       "Failing step: coderabbitai[bot] has not approved the head commit.",
@@ -274,10 +274,10 @@ groups:
 
     expect(collected.notes).toContain("Required bots: none.");
     expect(collected.notes).toContain(
-      "Priority 2 reviewers: dee. Selected reviewer: none. Status: no reviewer who is not the author.",
+      "Priority 2 reviewers: dee has not approved the head commit. Selected reviewer: none.",
     );
     expect(collected.notes).toContain(
-      "Author fallback: priority 1 reviewers ann. Status: waiting for an APPROVED review on the head commit.",
+      "Author fallback: priority 1 reviewers ann has not approved the head commit.",
     );
     expect(collected.failures[0]).toContain(
       "Failing step: The next lower-priority group has not approved the head commit.",
@@ -306,7 +306,7 @@ groups:
         "The pull request is not a fork.",
         "Head commit: abc123",
         "Required bots: none.",
-        "Priority 1 reviewers: ann. Selected reviewer: none. Status: no reviewer who is not the author.",
+        "Priority 1 reviewers: ann has not approved the head commit. Selected reviewer: none.",
         "Author fallback: none.",
         "Failing step: Stage 1 has no reviewer who is not the pull request author.",
       ].join("\n"),
