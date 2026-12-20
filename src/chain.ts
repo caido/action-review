@@ -69,8 +69,7 @@ function buildGroupLine(input: {
     pullRequestNumber: input.pullRequest.number,
     authorLogin: input.pullRequest.authorLogin,
   });
-  const selectedText =
-    selected === undefined ? "none" : selected.login;
+  const selectedText = selected === undefined ? "none" : selected.login;
   return `Priority ${group.priority} reviewers: ${toGroupReviewerStatuses({ group, pullRequest: input.pullRequest })}. Selected reviewer: ${selectedText}.`;
 }
 
@@ -88,9 +87,7 @@ function buildFallbackLine(input: {
     authorLogin: input.pullRequest.authorLogin,
   });
   const statuses = logins
-    .map((login) =>
-      toApprovalPhrase({ pullRequest: input.pullRequest, login }),
-    )
+    .map((login) => toApprovalPhrase({ pullRequest: input.pullRequest, login }))
     .join("; ");
   return `Author fallback: priority ${group.priority} reviewers ${statuses}.`;
 }

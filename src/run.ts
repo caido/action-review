@@ -42,9 +42,7 @@ function buildReviewerRequests(
     if (group === undefined) continue;
     const earlier = config.groups.slice(0, index);
     if (
-      !earlier.every((stage) =>
-        isStageFinished({ group: stage, pullRequest }),
-      )
+      !earlier.every((stage) => isStageFinished({ group: stage, pullRequest }))
     ) {
       break;
     }
