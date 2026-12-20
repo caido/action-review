@@ -90,10 +90,12 @@ export type RunResult =
       readonly conclusion: CheckConclusion;
       readonly summary: string;
       readonly requested: readonly Login[];
+      readonly chain: readonly string[];
     }
   | {
       readonly kind: "error";
       readonly message: string;
+      readonly chain: readonly string[];
     };
 
 export const FAILURE_SUMMARY = "No code owner has approved the head commit.";

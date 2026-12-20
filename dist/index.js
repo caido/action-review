@@ -21139,6 +21139,120 @@ function createGitHub(input) {
 	};
 }
 
+// src/approval.ts
+function lastGroup(groups) {
+	const group = groups[groups.length - 1];
+	if (group === void 0) throw new Error("The configuration has no groups.");
+	return group;
+}
+function hasApproved(reviews, login, headSha) {
+	const matching = reviews.flatMap((review, index) => sameLogin(review.login, login) ? [{
+		review,
+		index
+	}] : []);
+	matching.sort((left, right) => {
+		if (left.review.submittedAt < right.review.submittedAt) return -1;
+		if (left.review.submittedAt > right.review.submittedAt) return 1;
+		return left.index - right.index;
+	});
+	let approved = false;
+	for (const entry of matching) switch (entry.review.state) {
+		case "APPROVED":
+			approved = entry.review.commitId === headSha;
+			break;
+		case "CHANGES_REQUESTED":
+		case "DISMISSED":
+			approved = false;
+			break;
+		case "COMMENTED":
+		case "PENDING": break;
+		default: {
+			const unexpected = entry.review.state;
+			throw new Error("Unexpected review state.", { cause: unexpected });
+		}
+	}
+	return approved;
+}
+function reviewerForStage(group, pullRequestNumber, authorLogin) {
+	const count = group.reviewers.length;
+	if (count === 0) return void 0;
+	const start = (pullRequestNumber - 1) % count;
+	for (let offset = 0; offset < count; offset += 1) {
+		const reviewer = group.reviewers[(start + offset) % count];
+		if (reviewer !== void 0 && !sameLogin(reviewer.login, authorLogin)) return reviewer;
+	}
+}
+function isStageFinished(group, pullRequest) {
+	const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
+	if (reviewer === void 0) return false;
+	return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
+}
+function getApprovingLogins(config, authorLogin) {
+	const highestFirst = [...config.groups].reverse();
+	const top = highestFirst[0];
+	if (top === void 0) return [];
+	const others = (group) => group.reviewers.flatMap((reviewer) => sameLogin(reviewer.login, authorLogin) ? [] : [reviewer.login]);
+	const topOthers = others(top);
+	if (topOthers.length > 0) return topOthers;
+	for (const group of highestFirst.slice(1)) {
+		const logins = others(group);
+		if (logins.length > 0) return logins;
+	}
+	return [];
+}
+function isFallbackGroup(config, authorLogin) {
+	return lastGroup(config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, authorLogin)) && getApprovingLogins(config, authorLogin).length > 0;
+}
+function getFallbackGroup(config, authorLogin) {
+	if (!isFallbackGroup(config, authorLogin)) return void 0;
+	const highestFirst = [...config.groups].reverse();
+	for (const group of highestFirst.slice(1)) if (group.reviewers.filter((reviewer) => !sameLogin(reviewer.login, authorLogin)).length > 0) return group;
+}
+
+// src/chain.ts
+function joinLogins(logins) {
+	return logins.join(", ");
+}
+function groupReviewers(group) {
+	return joinLogins(group.reviewers.map((reviewer) => reviewer.login));
+}
+function buildGroupLine(config, pullRequest, index) {
+	const group = config.groups[index];
+	if (group === void 0) throw new Error("The configuration has no groups.");
+	const selected = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
+	const prefix = `Priority ${group.priority} reviewers: ${groupReviewers(group)}.`;
+	if (selected === void 0) return `${prefix} Selected reviewer: none. Status: no reviewer who is not the author.`;
+	if (hasApproved(pullRequest.reviews, selected.login, pullRequest.headSha)) return `${prefix} Selected reviewer: ${selected.login}. Status: ${selected.login} approved the head commit.`;
+	if (!config.groups.slice(0, index).every((stage) => isStageFinished(stage, pullRequest))) return `${prefix} Selected reviewer: ${selected.login}. Status: waiting for an earlier priority group.`;
+	return `${prefix} Selected reviewer: ${selected.login}. Status: waiting for an APPROVED review on the head commit.`;
+}
+function buildFallbackLine(config, pullRequest) {
+	const group = getFallbackGroup(config, pullRequest.authorLogin);
+	if (group === void 0) return "Author fallback: none.";
+	const logins = getApprovingLogins(config, pullRequest.authorLogin);
+	const approved = logins.find((login) => hasApproved(pullRequest.reviews, login, pullRequest.headSha));
+	const status = approved === void 0 ? "waiting for an APPROVED review on the head commit." : `${approved} approved the head commit.`;
+	return `Author fallback: priority ${group.priority} reviewers ${joinLogins(logins)}. Status: ${status}`;
+}
+function buildReviewChainLines(config, pullRequest) {
+	const lines = [
+		pullRequest.draft ? "The pull request is a draft." : "The pull request is ready for review.",
+		pullRequest.fork ? "The pull request is a fork." : "The pull request is not a fork.",
+		`Head commit: ${pullRequest.headSha}`
+	];
+	if (config.bots.length === 0) lines.push("Required bots: none.");
+	else for (const bot of config.bots) {
+		const status = hasApproved(pullRequest.reviews, bot, pullRequest.headSha) ? "approved the head commit." : "has not approved the head commit.";
+		lines.push(`Required bot ${bot}: ${status}`);
+	}
+	for (let index = 0; index < config.groups.length; index += 1) lines.push(buildGroupLine(config, pullRequest, index));
+	lines.push(buildFallbackLine(config, pullRequest));
+	return lines;
+}
+function buildFailureOutput(chain, failingStep) {
+	return [...chain, `Failing step: ${failingStep}`].join("\n");
+}
+
 // node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/identity.js
 var require_identity = /* @__PURE__ */ __commonJSMin(((exports) => {
 	const ALIAS = Symbol.for("yaml.alias");
@@ -27907,69 +28021,6 @@ function parseConfig(text) {
 }
 
 // src/run.ts
-function lastGroup(groups) {
-	const group = groups[groups.length - 1];
-	if (group === void 0) throw new Error("The configuration has no groups.");
-	return group;
-}
-function hasApproved(reviews, login, headSha) {
-	const matching = reviews.flatMap((review, index) => sameLogin(review.login, login) ? [{
-		review,
-		index
-	}] : []);
-	matching.sort((left, right) => {
-		if (left.review.submittedAt < right.review.submittedAt) return -1;
-		if (left.review.submittedAt > right.review.submittedAt) return 1;
-		return left.index - right.index;
-	});
-	let approved = false;
-	for (const entry of matching) switch (entry.review.state) {
-		case "APPROVED":
-			approved = entry.review.commitId === headSha;
-			break;
-		case "CHANGES_REQUESTED":
-		case "DISMISSED":
-			approved = false;
-			break;
-		case "COMMENTED":
-		case "PENDING": break;
-		default: {
-			const unexpected = entry.review.state;
-			throw new Error("Unexpected review state.", { cause: unexpected });
-		}
-	}
-	return approved;
-}
-function reviewerForStage(group, pullRequestNumber, authorLogin) {
-	const count = group.reviewers.length;
-	if (count === 0) return void 0;
-	const start = (pullRequestNumber - 1) % count;
-	for (let offset = 0; offset < count; offset += 1) {
-		const reviewer = group.reviewers[(start + offset) % count];
-		if (reviewer !== void 0 && !sameLogin(reviewer.login, authorLogin)) return reviewer;
-	}
-}
-function isStageFinished(group, pullRequest) {
-	const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
-	if (reviewer === void 0) return false;
-	return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
-}
-function getApprovingLogins(config, authorLogin) {
-	const highestFirst = [...config.groups].reverse();
-	const top = highestFirst[0];
-	if (top === void 0) return [];
-	const others = (group) => group.reviewers.flatMap((reviewer) => sameLogin(reviewer.login, authorLogin) ? [] : [reviewer.login]);
-	const topOthers = others(top);
-	if (topOthers.length > 0) return topOthers;
-	for (const group of highestFirst.slice(1)) {
-		const logins = others(group);
-		if (logins.length > 0) return logins;
-	}
-	return [];
-}
-function isFallbackGroup(config, authorLogin) {
-	return lastGroup(config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, authorLogin)) && getApprovingLogins(config, authorLogin).length > 0;
-}
 function buildReviewerRequests(config, pullRequest) {
 	if (pullRequest.draft) return {
 		kind: "request",
@@ -28039,17 +28090,31 @@ function buildConclusion(config, pullRequest) {
 		summary: buildBotFailureSummary(missingBots)
 	};
 }
+function pullRequestChainLines(pullRequest) {
+	return [
+		pullRequest.draft ? "The pull request is a draft." : "The pull request is ready for review.",
+		pullRequest.fork ? "The pull request is a fork." : "The pull request is not a fork.",
+		`Head commit: ${pullRequest.headSha}`
+	];
+}
 async function run(input) {
+	const pullRequestLines = pullRequestChainLines(input.pullRequest);
 	if (!Number.isInteger(input.pullRequest.number) || input.pullRequest.number < 1) return {
 		kind: "error",
-		message: "The pull request number must be a positive integer."
+		message: "The pull request number must be a positive integer.",
+		chain: pullRequestLines
 	};
 	if (input.pullRequest.headSha.length === 0) return {
 		kind: "error",
-		message: "The pull request head SHA is missing."
+		message: "The pull request head SHA is missing.",
+		chain: pullRequestLines
 	};
 	const parsed = parseConfig(input.configurationText);
-	if (parsed.kind === "error") return parsed;
+	if (parsed.kind === "error") return {
+		...parsed,
+		chain: pullRequestLines
+	};
+	const chain = buildReviewChainLines(parsed.config, input.pullRequest);
 	const planned = buildReviewerRequests(parsed.config, input.pullRequest);
 	if (planned.kind === "error") {
 		const check = buildConclusion(parsed.config, input.pullRequest);
@@ -28057,9 +28122,13 @@ async function run(input) {
 			kind: "completed",
 			conclusion: "success",
 			summary: check.summary,
-			requested: []
+			requested: [],
+			chain
 		};
-		return planned;
+		return {
+			...planned,
+			chain
+		};
 	}
 	const requested = input.pullRequest.fork || planned.reviewers.length === 0 ? [] : planned.reviewers;
 	if (requested.length > 0) await input.github.requestReviewers({ reviewers: requested });
@@ -28068,17 +28137,19 @@ async function run(input) {
 		kind: "completed",
 		conclusion: outcome.conclusion,
 		summary: outcome.summary,
-		requested
+		requested,
+		chain
 	};
 }
 function reportRun(result, report) {
+	for (const line of result.chain) report.note(line);
 	if (result.kind === "error") {
-		report.fail(result.message);
+		report.fail(buildFailureOutput(result.chain, result.message));
 		return;
 	}
 	report.note(result.summary);
 	for (const login of result.requested) report.note(`Requested ${login}.`);
-	if (result.conclusion === "failure") report.fail(result.summary);
+	if (result.conclusion === "failure") report.fail(buildFailureOutput(result.chain, result.summary));
 }
 
 // src/main.ts

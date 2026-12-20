@@ -1,3 +1,11 @@
+import {
+  getApprovingLogins,
+  hasApproved,
+  isFallbackGroup,
+  isStageFinished,
+  reviewerForStage,
+} from "./approval.js";
+import { buildFailureOutput, buildReviewChainLines } from "./chain.js";
 import { parseConfig } from "./config.js";
 import {
   BOT_SUCCESS_SUMMARY,
@@ -10,112 +18,11 @@ import {
   type CheckConclusion,
   type Config,
   type GitHub,
-  type Group,
   type Login,
   type PullRequest,
-  type Reviewer,
   type RunResult,
-  type SubmittedReview,
   sameLogin,
 } from "./domain.js";
-
-function lastGroup(groups: readonly [Group, ...Group[]]): Group {
-  const group = groups[groups.length - 1];
-  if (group === undefined) {
-    throw new Error("The configuration has no groups.");
-  }
-  return group;
-}
-
-function hasApproved(
-  reviews: readonly SubmittedReview[],
-  login: AccountLogin,
-  headSha: string,
-): boolean {
-  const matching = reviews.flatMap((review, index) =>
-    sameLogin(review.login, login) ? [{ review, index }] : [],
-  );
-  matching.sort((left, right) => {
-    if (left.review.submittedAt < right.review.submittedAt) return -1;
-    if (left.review.submittedAt > right.review.submittedAt) return 1;
-    return left.index - right.index;
-  });
-  let approved = false;
-  for (const entry of matching) {
-    switch (entry.review.state) {
-      case "APPROVED":
-        approved = entry.review.commitId === headSha;
-        break;
-      case "CHANGES_REQUESTED":
-      case "DISMISSED":
-        approved = false;
-        break;
-      case "COMMENTED":
-      case "PENDING":
-        break;
-      default: {
-        const unexpected: never = entry.review.state;
-        throw new Error("Unexpected review state.", { cause: unexpected });
-      }
-    }
-  }
-  return approved;
-}
-
-function reviewerForStage(
-  group: Group,
-  pullRequestNumber: number,
-  authorLogin: AccountLogin,
-): Reviewer | undefined {
-  const count = group.reviewers.length;
-  if (count === 0) return undefined;
-  const start = (pullRequestNumber - 1) % count;
-  for (let offset = 0; offset < count; offset += 1) {
-    const reviewer = group.reviewers[(start + offset) % count];
-    if (reviewer !== undefined && !sameLogin(reviewer.login, authorLogin)) {
-      return reviewer;
-    }
-  }
-  return undefined;
-}
-
-function isStageFinished(group: Group, pullRequest: PullRequest): boolean {
-  const reviewer = reviewerForStage(
-    group,
-    pullRequest.number,
-    pullRequest.authorLogin,
-  );
-  if (reviewer === undefined) return false;
-  return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
-}
-
-function getApprovingLogins(
-  config: Config,
-  authorLogin: AccountLogin,
-): readonly Login[] {
-  const highestFirst = [...config.groups].reverse();
-  const top = highestFirst[0];
-  if (top === undefined) return [];
-  const others = (group: Group): Login[] =>
-    group.reviewers.flatMap((reviewer) =>
-      sameLogin(reviewer.login, authorLogin) ? [] : [reviewer.login],
-    );
-  const topOthers = others(top);
-  if (topOthers.length > 0) return topOthers;
-  for (const group of highestFirst.slice(1)) {
-    const logins = others(group);
-    if (logins.length > 0) return logins;
-  }
-  return [];
-}
-
-function isFallbackGroup(config: Config, authorLogin: AccountLogin): boolean {
-  const top = lastGroup(config.groups);
-  const authorOnly = top.reviewers.every((reviewer) =>
-    sameLogin(reviewer.login, authorLogin),
-  );
-  return authorOnly && getApprovingLogins(config, authorLogin).length > 0;
-}
 
 type ReviewerPlan =
   | { readonly kind: "request"; readonly reviewers: readonly Login[] }
@@ -208,11 +115,24 @@ function buildConclusion(
   };
 }
 
+function pullRequestChainLines(pullRequest: PullRequest): readonly string[] {
+  return [
+    pullRequest.draft
+      ? "The pull request is a draft."
+      : "The pull request is ready for review.",
+    pullRequest.fork
+      ? "The pull request is a fork."
+      : "The pull request is not a fork.",
+    `Head commit: ${pullRequest.headSha}`,
+  ];
+}
+
 export async function run(input: {
   readonly configurationText: string;
   readonly pullRequest: PullRequest;
   readonly github: GitHub;
 }): Promise<RunResult> {
+  const pullRequestLines = pullRequestChainLines(input.pullRequest);
   if (
     !Number.isInteger(input.pullRequest.number) ||
     input.pullRequest.number < 1
@@ -220,16 +140,21 @@ export async function run(input: {
     return {
       kind: "error",
       message: "The pull request number must be a positive integer.",
+      chain: pullRequestLines,
     };
   }
   if (input.pullRequest.headSha.length === 0) {
     return {
       kind: "error",
       message: "The pull request head SHA is missing.",
+      chain: pullRequestLines,
     };
   }
   const parsed = parseConfig(input.configurationText);
-  if (parsed.kind === "error") return parsed;
+  if (parsed.kind === "error") {
+    return { ...parsed, chain: pullRequestLines };
+  }
+  const chain = buildReviewChainLines(parsed.config, input.pullRequest);
   const planned = buildReviewerRequests(parsed.config, input.pullRequest);
   if (planned.kind === "error") {
     const check = buildConclusion(parsed.config, input.pullRequest);
@@ -239,9 +164,10 @@ export async function run(input: {
         conclusion: "success",
         summary: check.summary,
         requested: [],
+        chain,
       };
     }
-    return planned;
+    return { ...planned, chain };
   }
   const requested =
     input.pullRequest.fork || planned.reviewers.length === 0
@@ -256,6 +182,7 @@ export async function run(input: {
     conclusion: outcome.conclusion,
     summary: outcome.summary,
     requested,
+    chain,
   };
 }
 
@@ -266,8 +193,11 @@ export function reportRun(
     note(message: string): void;
   },
 ): void {
+  for (const line of result.chain) {
+    report.note(line);
+  }
   if (result.kind === "error") {
-    report.fail(result.message);
+    report.fail(buildFailureOutput(result.chain, result.message));
     return;
   }
   report.note(result.summary);
@@ -275,6 +205,6 @@ export function reportRun(
     report.note(`Requested ${login}.`);
   }
   if (result.conclusion === "failure") {
-    report.fail(result.summary);
+    report.fail(buildFailureOutput(result.chain, result.summary));
   }
 }
