@@ -1,13 +1,11 @@
 import { parse } from "yaml";
 
 import {
-  type ApprovalMode,
   type BotLogin,
   type Config,
   type Group,
   type Login,
   type Reviewer,
-  isApprovalMode,
   isBotLogin,
   isLogin,
   sameLogin,
@@ -114,18 +112,6 @@ function isBotList(value: BotLogin[] | ParseResult): value is BotLogin[] {
   return Array.isArray(value);
 }
 
-function parseMode(value: unknown): ApprovalMode | ParseResult {
-  if (value === undefined) return "human-and-bot";
-  if (typeof value !== "string" || !isApprovalMode(value)) {
-    return error("mode must be human-and-bot or human-or-bot.");
-  }
-  return value;
-}
-
-function isMode(value: ApprovalMode | ParseResult): value is ApprovalMode {
-  return value === "human-and-bot" || value === "human-or-bot";
-}
-
 export function parseConfig(text: string): ParseResult {
   let document: unknown;
   try {
@@ -137,7 +123,7 @@ export function parseConfig(text: string): ParseResult {
   if (!isRecord(document)) {
     return error("The configuration must be a YAML object.");
   }
-  const extra = unexpectedKey(document, ["groups", "bots", "mode"]);
+  const extra = unexpectedKey(document, ["groups", "bots"]);
   if (extra !== undefined) {
     return error(`The configuration has unknown field ${extra}.`);
   }
@@ -173,11 +159,6 @@ export function parseConfig(text: string): ParseResult {
   }
   const bots = parseBots(document.bots);
   if (!isBotList(bots)) return bots;
-  const mode = parseMode(document.mode);
-  if (!isMode(mode)) return mode;
-  if (mode === "human-or-bot" && bots.length === 0) {
-    return error("human-or-bot mode requires at least one bot login.");
-  }
-  const config: Config = { groups: [first, ...rest], bots, mode };
+  const config: Config = { groups: [first, ...rest], bots };
   return { kind: "config", config };
 }

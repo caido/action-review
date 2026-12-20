@@ -33,22 +33,9 @@ export type Group = {
   readonly reviewers: readonly Reviewer[];
 };
 
-export type ApprovalMode = "human-and-bot" | "human-or-bot";
-
-export function isApprovalMode(input: string): input is ApprovalMode {
-  switch (input) {
-    case "human-and-bot":
-    case "human-or-bot":
-      return true;
-    default:
-      return false;
-  }
-}
-
 export type Config = {
   readonly groups: readonly [Group, ...Group[]];
   readonly bots: readonly BotLogin[];
-  readonly mode: ApprovalMode;
 };
 
 export type ReviewState =
@@ -119,5 +106,7 @@ export const BOT_SUCCESS_SUMMARY =
   "A code owner and the required bots have approved the head commit.";
 export const FALLBACK_BOT_SUCCESS_SUMMARY =
   "The next lower-priority group and the required bots have approved the head commit.";
-export const HUMAN_OR_BOT_FAILURE_SUMMARY =
-  "No configured human reviewer or bot has approved the head commit.";
+export const SOLO_AUTHOR_SUCCESS_SUMMARY =
+  "The pull request author is the only configured username.";
+export const SOLO_AUTHOR_BOT_SUCCESS_SUMMARY =
+  "The required bots have approved the head commit.";

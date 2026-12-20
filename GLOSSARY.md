@@ -24,20 +24,14 @@ _Avoid_: handle
 
 ## Code owner
 
-A code owner is a username in the highest-priority group. In the default human-and-bot mode, the `action-review` job passes when a code owner, other than the pull request author, has an `APPROVED` review on the head commit, every bot has an `APPROVED` review on that commit, and no later changes request or dismissal has cleared those approvals.
+A code owner is a username in the highest-priority group. The `action-review` job passes when a code owner, other than the pull request author, has an `APPROVED` review on the head commit, every bot has an `APPROVED` review on that commit, and no later changes request or dismissal has cleared those approvals. When the author is the only code owner, the next lower-priority group that has another member gives that human approval. A configuration with no bots requires only the human approval.
 
-When the author is the only code owner, the next lower-priority group that has another member gives that human approval. A configuration with no bots requires only the human approval.
-
-In human-or-bot mode, a head-commit approval from that eligible human or from any configured bot passes the job, including when the author is the only configured human reviewer.
+When the author is the only configured username, the job requires only the configured bots on the head commit.
 
 ## Bot
 
 A bot is a login in the configuration's `bots` list. A bot login ends in `[bot]` and is not a username.
 _Avoid_: username
-
-## Approval mode
-
-`mode` is the configuration field that selects the pass rule. `human-and-bot` is the default: an eligible human and every configured bot must approve the head commit. `human-or-bot` passes when an eligible configured human reviewer or any configured bot has approved that commit.
 
 ## Head commit
 

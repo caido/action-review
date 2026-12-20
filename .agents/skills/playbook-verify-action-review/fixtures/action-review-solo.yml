@@ -1,4 +1,3 @@
-mode: human-or-bot
 bots:
   - coderabbitai[bot]
 groups:

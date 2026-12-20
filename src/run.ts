@@ -5,7 +5,8 @@ import {
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
   FALLBACK_SUCCESS_SUMMARY,
-  HUMAN_OR_BOT_FAILURE_SUMMARY,
+  SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
+  SOLO_AUTHOR_SUCCESS_SUMMARY,
   SUCCESS_SUMMARY,
   type AccountLogin,
   type CheckConclusion,
@@ -80,17 +81,13 @@ function reviewerForStage(
   return undefined;
 }
 
-function isStageFinished(
-  group: Group,
-  pullRequest: PullRequest,
-  skipAuthorOnly: boolean,
-): boolean {
+function isStageFinished(group: Group, pullRequest: PullRequest): boolean {
   const reviewer = reviewerForStage(
     group,
     pullRequest.number,
     pullRequest.authorLogin,
   );
-  if (reviewer === undefined) return skipAuthorOnly;
+  if (reviewer === undefined) return false;
   return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
 }
 
@@ -114,12 +111,16 @@ function getApprovingLogins(
   return [];
 }
 
+function isSoloAuthor(config: Config, authorLogin: AccountLogin): boolean {
+  return getApprovingLogins(config, authorLogin).length === 0;
+}
+
 function isFallbackGroup(config: Config, authorLogin: AccountLogin): boolean {
   const top = lastGroup(config.groups);
   const authorOnly = top.reviewers.every((reviewer) =>
     sameLogin(reviewer.login, authorLogin),
   );
-  return authorOnly && getApprovingLogins(config, authorLogin).length > 0;
+  return authorOnly && !isSoloAuthor(config, authorLogin);
 }
 
 type ReviewerPlan =
@@ -135,23 +136,20 @@ function buildReviewerRequests(
     const group = config.groups[index];
     if (group === undefined) continue;
     const earlier = config.groups.slice(0, index);
-    const skipAuthorOnly = config.mode === "human-or-bot";
-    if (
-      !earlier.every((stage) =>
-        isStageFinished(stage, pullRequest, skipAuthorOnly),
-      )
-    ) {
+    if (!earlier.every((stage) => isStageFinished(stage, pullRequest))) {
       break;
     }
-    if (isStageFinished(group, pullRequest, skipAuthorOnly)) continue;
+    if (isStageFinished(group, pullRequest)) continue;
     const reviewer = reviewerForStage(
       group,
       pullRequest.number,
       pullRequest.authorLogin,
     );
     if (reviewer === undefined) {
-      const approvers = getApprovingLogins(config, pullRequest.authorLogin);
-      if (index === config.groups.length - 1 && approvers.length > 0) {
+      if (isSoloAuthor(config, pullRequest.authorLogin)) {
+        return { kind: "request", reviewers: [] };
+      }
+      if (index === config.groups.length - 1) {
         break;
       }
       return {
@@ -178,11 +176,6 @@ function buildBotFailureSummary(logins: readonly AccountLogin[]): string {
   return `${logins.join(", ")} ${verb} not approved the head commit.`;
 }
 
-function buildBotSuccessSummary(logins: readonly AccountLogin[]): string {
-  const verb = logins.length === 1 ? "has" : "have";
-  return `${logins.join(", ")} ${verb} approved the head commit.`;
-}
-
 function buildConclusion(
   config: Config,
   pullRequest: PullRequest,
@@ -199,25 +192,20 @@ function buildConclusion(
     (login) => !hasApproved(pullRequest.reviews, login, headSha),
   );
   const fallback = isFallbackGroup(config, pullRequest.authorLogin);
-  if (config.mode === "human-or-bot") {
-    if (humanApproved) {
-      if (fallback) {
-        return { conclusion: "success", summary: FALLBACK_SUCCESS_SUMMARY };
-      }
-      return { conclusion: "success", summary: SUCCESS_SUMMARY };
-    }
-    const approvedBots = config.bots.filter((login) =>
-      hasApproved(pullRequest.reviews, login, headSha),
-    );
-    if (approvedBots.length > 0) {
+  const soloAuthor = isSoloAuthor(config, pullRequest.authorLogin);
+  if (soloAuthor && missingBots.length === 0) {
+    if (config.bots.length > 0) {
       return {
         conclusion: "success",
-        summary: buildBotSuccessSummary(approvedBots),
+        summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
       };
     }
+    return { conclusion: "success", summary: SOLO_AUTHOR_SUCCESS_SUMMARY };
+  }
+  if (soloAuthor) {
     return {
       conclusion: "failure",
-      summary: HUMAN_OR_BOT_FAILURE_SUMMARY,
+      summary: buildBotFailureSummary(missingBots),
     };
   }
   if (humanApproved && missingBots.length === 0) {

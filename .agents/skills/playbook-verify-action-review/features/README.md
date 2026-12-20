@@ -23,7 +23,7 @@ This directory is the maintained source for driving action-review. Read this ind
 
 - Record the action exit code, stdout, and the request log.
 - A passing `action-review` job exits 0. Every earlier state exits 1.
-- In the default configuration, stdout contains `No code owner has approved the head commit.` until a code owner approves that commit.
+- Stdout contains `No code owner has approved the head commit.` until a code owner approves that commit.
 - The request log includes a contents read of `.github/action-review.yml` at the base SHA, and it does not include a check-run publish.
 - Report an unreachable recipe with the command and the unmet precondition.
 - Do not report a skipped recipe as verified through a different recipe.
@@ -42,4 +42,4 @@ Each feature file starts with an H1 and one paragraph of user-visible behavior. 
 - [Return to ready](./ready-again.md) covers ready, draft, and ready without a duplicate request.
 - [Read the base branch configuration](./base-branch-config.md) covers a pull request whose workspace file differs from the base branch.
 - [Skip fork reviewer requests](./fork-review.md) covers a fork pull request that skips reviewer requests and still reports the job result.
-- [Pass human-or-bot mode](./human-or-bot.md) covers a bot approval or a human approval passing the check, including when the author is the only configured human reviewer.
+- [Pass when the author is the only configured username](./solo-author.md) covers a pull request whose author is the only configured username.
