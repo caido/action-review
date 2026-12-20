@@ -109,6 +109,13 @@ export function getApprovingLogins(input: {
   return [];
 }
 
+export function isSoloAuthor(input: {
+  readonly config: Config;
+  readonly authorLogin: AccountLogin;
+}): boolean {
+  return getApprovingLogins(input).length === 0;
+}
+
 export function isFallbackGroup(input: {
   readonly config: Config;
   readonly authorLogin: AccountLogin;
@@ -117,13 +124,7 @@ export function isFallbackGroup(input: {
   const authorOnly = top.reviewers.every((reviewer) =>
     sameLogin(reviewer.login, input.authorLogin),
   );
-  return (
-    authorOnly &&
-    getApprovingLogins({
-      config: input.config,
-      authorLogin: input.authorLogin,
-    }).length > 0
-  );
+  return authorOnly && !isSoloAuthor(input);
 }
 
 export function getFallbackGroup(input: {

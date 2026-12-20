@@ -1,0 +1,17 @@
+{
+  "number": 1,
+  "draft": false,
+  "author": "dee",
+  "sha": "abc123",
+  "requested": [],
+  "reviews": [
+    {
+      "login": "coderabbitai[bot]",
+      "state": "APPROVED",
+      "submittedAt": "2026-12-01T00:00:00Z",
+      "commitId": "abc123"
+    }
+  ],
+  "headRepo": "acme/widgets",
+  "baseSha": "base123"
+}

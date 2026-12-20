@@ -305,6 +305,9 @@ groups:
   - priority: 1
     reviewers:
       - login: ann
+  - priority: 2
+    reviewers:
+      - login: dee
 `,
       pullRequest: buildPullRequest({ authorLogin: "ann" }),
       github: buildGitHub(),
@@ -320,10 +323,43 @@ groups:
         "Head commit: abc123",
         "Required bots: none.",
         "Priority 1 reviewers: ann has not approved the head commit. Selected reviewer: none.",
+        "Priority 2 reviewers: dee has not approved the head commit. Selected reviewer: dee.",
         "Author fallback: none.",
         "Failing step: Stage 1 has no reviewer who is not the pull request author.",
       ].join("\n"),
     ]);
+  });
+
+  it("logs the review chain when the author is the only configured username", async () => {
+    const collected = buildReportCollector();
+    const result = await run({
+      configurationText: `
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+`,
+      pullRequest: buildPullRequest({ authorLogin: "ann" }),
+      github: buildGitHub(),
+    });
+
+    reportRun(result, collected.report);
+
+    expect(result).toMatchObject({
+      kind: "completed",
+      conclusion: "success",
+      summary: "The pull request author is the only configured username.",
+    });
+    expect(collected.notes).toEqual([
+      "The pull request is ready for review.",
+      "The pull request is not a fork.",
+      "Head commit: abc123",
+      "Required bots: none.",
+      "Priority 1 reviewers: ann has not approved the head commit. Selected reviewer: none.",
+      "Author fallback: none.",
+      "The pull request author is the only configured username.",
+    ]);
+    expect(collected.failures).toEqual([]);
   });
 });
 

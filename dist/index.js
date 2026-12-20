@@ -17416,6 +17416,8 @@ const FALLBACK_FAILURE_SUMMARY = "The next lower-priority group has not approved
 const FALLBACK_SUCCESS_SUMMARY = "The next lower-priority group has approved the head commit.";
 const BOT_SUCCESS_SUMMARY = "A code owner and the required bots have approved the head commit.";
 const FALLBACK_BOT_SUCCESS_SUMMARY = "The next lower-priority group and the required bots have approved the head commit.";
+const SOLO_AUTHOR_SUCCESS_SUMMARY = "The pull request author is the only configured username.";
+const SOLO_AUTHOR_BOT_SUCCESS_SUMMARY = "The required bots have approved the head commit.";
 
 // src/approval.ts
 function getLastGroup(groups) {
@@ -17486,11 +17488,11 @@ function getApprovingLogins(input) {
 	}
 	return [];
 }
+function isSoloAuthor(input) {
+	return getApprovingLogins(input).length === 0;
+}
 function isFallbackGroup(input) {
-	return getLastGroup(input.config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, input.authorLogin)) && getApprovingLogins({
-		config: input.config,
-		authorLogin: input.authorLogin
-	}).length > 0;
+	return getLastGroup(input.config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, input.authorLogin)) && !isSoloAuthor(input);
 }
 function getFallbackGroup(input) {
 	if (!isFallbackGroup(input)) return void 0;
@@ -28084,11 +28086,14 @@ function buildReviewerRequests(input) {
 			authorLogin: input.pullRequest.authorLogin
 		});
 		if (reviewer === void 0) {
-			const approvers = getApprovingLogins({
+			if (isSoloAuthor({
 				config: input.config,
 				authorLogin: input.pullRequest.authorLogin
-			});
-			if (index === input.config.groups.length - 1 && approvers.length > 0) break;
+			})) return {
+				kind: "request",
+				reviewers: []
+			};
+			if (index === input.config.groups.length - 1) break;
 			return {
 				kind: "error",
 				message: `Stage ${index + 1} has no reviewer who is not the pull request author.`
@@ -28140,6 +28145,24 @@ function buildConclusion(input) {
 		config: input.config,
 		authorLogin: input.pullRequest.authorLogin
 	});
+	const soloAuthor = isSoloAuthor({
+		config: input.config,
+		authorLogin: input.pullRequest.authorLogin
+	});
+	if (soloAuthor && missingBots.length === 0) {
+		if (input.config.bots.length > 0) return {
+			conclusion: "success",
+			summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY
+		};
+		return {
+			conclusion: "success",
+			summary: SOLO_AUTHOR_SUCCESS_SUMMARY
+		};
+	}
+	if (soloAuthor) return {
+		conclusion: "failure",
+		summary: buildBotFailureSummary(missingBots)
+	};
 	if (humanApproved && missingBots.length === 0) {
 		if (fallback && input.config.bots.length > 0) return {
 			conclusion: "success",
@@ -28169,6 +28192,10 @@ function buildConclusion(input) {
 }
 function buildFailingStep(input) {
 	const missingBots = getMissingBots(input);
+	if (isSoloAuthor({
+		config: input.config,
+		authorLogin: input.pullRequest.authorLogin
+	})) return input.summary;
 	if (!isHumanApproved(input) && missingBots.length > 0) return `${input.summary} ${buildBotFailureSummary(missingBots)}`;
 	return input.summary;
 }

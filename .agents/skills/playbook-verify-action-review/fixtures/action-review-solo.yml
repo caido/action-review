@@ -1,0 +1,6 @@
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: dee

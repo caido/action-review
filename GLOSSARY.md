@@ -26,6 +26,8 @@ _Avoid_: handle
 
 A code owner is a username in the highest-priority group. The `action-review` job passes when a code owner, other than the pull request author, has an `APPROVED` review on the head commit, every bot has an `APPROVED` review on that commit, and no later changes request or dismissal has cleared those approvals. When the author is the only code owner, the next lower-priority group that has another member gives that human approval. A configuration with no bots requires only the human approval.
 
+When the author is the only configured username, the job requires only the configured bots on the head commit.
+
 ## Bot
 
 A bot is a login in the configuration's `bots` list. A bot login ends in `[bot]` and is not a username.

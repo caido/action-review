@@ -1,6 +1,6 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner and every bot in `bots` have approved the head commit.
+action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner and every bot in `bots` have approved the head commit, unless the author is the only configured username.
 
 ## Add the action
 
@@ -9,6 +9,7 @@ action-review requests a pull request's reviewers one stage at a time. The `acti
 3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the job fails.
 4. When that reviewer approves, the action requests the next group.
 5. The `action-review` job passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
+6. When the author is the only configured username, the job passes after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
@@ -21,6 +22,8 @@ The file is YAML. `groups` is a non-empty list. Each group has a `priority` and 
 Each reviewer has a GitHub username in `login`. A username is not a team or a bot login, and each username appears once. Every listed username is eligible for selection. The action requests one username per stage.
 
 `bots` is an optional list of bot logins, such as `coderabbitai[bot]`. Each bot login appears once. A comment is not an `APPROVED` review, and a skipped, errored, or rate-limited bot run is not one either. An approval on an earlier commit does not pass the check. The action runs again on every push.
+
+When the pull request author is the only configured username, no other username exists in any group. The action then requires only the configured bots on the head commit. When someone else opens the pull request, a configured username other than the author and every configured bot must still approve.
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves the head commit. A later comment does not clear the approval. A changes request, a dismissed review, or a later approval of an earlier commit does. The next stage is requested only after that.
 
@@ -44,7 +47,7 @@ groups:
 
 ## Workflow
 
-The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner and every bot in `bots` have approved the head commit. The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
+The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner and every bot in `bots` have approved the head commit, unless the author is the only configured username. The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
 On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the job for that skip. A failed reviewer request on a same-repo pull request still fails the job.
 

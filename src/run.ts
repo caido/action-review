@@ -3,6 +3,7 @@ import {
   getStageReviewer,
   isApproved,
   isFallbackGroup,
+  isSoloAuthor,
   isStageFinished,
 } from "./approval.js";
 import {
@@ -17,6 +18,8 @@ import {
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
   FALLBACK_SUCCESS_SUMMARY,
+  SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
+  SOLO_AUTHOR_SUCCESS_SUMMARY,
   SUCCESS_SUMMARY,
   type AccountLogin,
   type CheckConclusion,
@@ -55,11 +58,15 @@ function buildReviewerRequests(input: {
       authorLogin: input.pullRequest.authorLogin,
     });
     if (reviewer === undefined) {
-      const approvers = getApprovingLogins({
-        config: input.config,
-        authorLogin: input.pullRequest.authorLogin,
-      });
-      if (index === input.config.groups.length - 1 && approvers.length > 0) {
+      if (
+        isSoloAuthor({
+          config: input.config,
+          authorLogin: input.pullRequest.authorLogin,
+        })
+      ) {
+        return { kind: "request", reviewers: [] };
+      }
+      if (index === input.config.groups.length - 1) {
         break;
       }
       return {
@@ -133,6 +140,25 @@ function buildConclusion(input: {
     config: input.config,
     authorLogin: input.pullRequest.authorLogin,
   });
+  const soloAuthor = isSoloAuthor({
+    config: input.config,
+    authorLogin: input.pullRequest.authorLogin,
+  });
+  if (soloAuthor && missingBots.length === 0) {
+    if (input.config.bots.length > 0) {
+      return {
+        conclusion: "success",
+        summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
+      };
+    }
+    return { conclusion: "success", summary: SOLO_AUTHOR_SUCCESS_SUMMARY };
+  }
+  if (soloAuthor) {
+    return {
+      conclusion: "failure",
+      summary: buildBotFailureSummary(missingBots),
+    };
+  }
   if (humanApproved && missingBots.length === 0) {
     if (fallback && input.config.bots.length > 0) {
       return { conclusion: "success", summary: FALLBACK_BOT_SUCCESS_SUMMARY };
@@ -163,6 +189,14 @@ function buildFailingStep(input: {
   readonly summary: string;
 }): string {
   const missingBots = getMissingBots(input);
+  if (
+    isSoloAuthor({
+      config: input.config,
+      authorLogin: input.pullRequest.authorLogin,
+    })
+  ) {
+    return input.summary;
+  }
   if (!isHumanApproved(input) && missingBots.length > 0) {
     return `${input.summary} ${buildBotFailureSummary(missingBots)}`;
   }
