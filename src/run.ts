@@ -5,6 +5,7 @@ import {
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
   FALLBACK_SUCCESS_SUMMARY,
+  HUMAN_OR_BOT_FAILURE_SUMMARY,
   SUCCESS_SUMMARY,
   type AccountLogin,
   type CheckConclusion,
@@ -79,13 +80,17 @@ function reviewerForStage(
   return undefined;
 }
 
-function isStageFinished(group: Group, pullRequest: PullRequest): boolean {
+function isStageFinished(
+  group: Group,
+  pullRequest: PullRequest,
+  skipAuthorOnly: boolean,
+): boolean {
   const reviewer = reviewerForStage(
     group,
     pullRequest.number,
     pullRequest.authorLogin,
   );
-  if (reviewer === undefined) return false;
+  if (reviewer === undefined) return skipAuthorOnly;
   return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
 }
 
@@ -130,10 +135,15 @@ function buildReviewerRequests(
     const group = config.groups[index];
     if (group === undefined) continue;
     const earlier = config.groups.slice(0, index);
-    if (!earlier.every((stage) => isStageFinished(stage, pullRequest))) {
+    const skipAuthorOnly = config.mode === "human-or-bot";
+    if (
+      !earlier.every((stage) =>
+        isStageFinished(stage, pullRequest, skipAuthorOnly),
+      )
+    ) {
       break;
     }
-    if (isStageFinished(group, pullRequest)) continue;
+    if (isStageFinished(group, pullRequest, skipAuthorOnly)) continue;
     const reviewer = reviewerForStage(
       group,
       pullRequest.number,
@@ -168,6 +178,11 @@ function buildBotFailureSummary(logins: readonly AccountLogin[]): string {
   return `${logins.join(", ")} ${verb} not approved the head commit.`;
 }
 
+function buildBotSuccessSummary(logins: readonly AccountLogin[]): string {
+  const verb = logins.length === 1 ? "has" : "have";
+  return `${logins.join(", ")} ${verb} approved the head commit.`;
+}
+
 function buildConclusion(
   config: Config,
   pullRequest: PullRequest,
@@ -184,6 +199,27 @@ function buildConclusion(
     (login) => !hasApproved(pullRequest.reviews, login, headSha),
   );
   const fallback = isFallbackGroup(config, pullRequest.authorLogin);
+  if (config.mode === "human-or-bot") {
+    if (humanApproved) {
+      if (fallback) {
+        return { conclusion: "success", summary: FALLBACK_SUCCESS_SUMMARY };
+      }
+      return { conclusion: "success", summary: SUCCESS_SUMMARY };
+    }
+    const approvedBots = config.bots.filter((login) =>
+      hasApproved(pullRequest.reviews, login, headSha),
+    );
+    if (approvedBots.length > 0) {
+      return {
+        conclusion: "success",
+        summary: buildBotSuccessSummary(approvedBots),
+      };
+    }
+    return {
+      conclusion: "failure",
+      summary: HUMAN_OR_BOT_FAILURE_SUMMARY,
+    };
+  }
   if (humanApproved && missingBots.length === 0) {
     if (fallback && config.bots.length > 0) {
       return { conclusion: "success", summary: FALLBACK_BOT_SUCCESS_SUMMARY };

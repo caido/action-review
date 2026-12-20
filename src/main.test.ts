@@ -42,6 +42,8 @@ describe("README", () => {
 
     expect(readme).toContain("bots:");
     expect(readme).toContain("coderabbitai[bot]");
+    expect(readme).toContain("human-or-bot");
+    expect(readme).toContain("mode:");
     expect(readme).toContain("head commit");
     expect(readme).toContain("groups:");
     expect(readme).toContain("priority:");

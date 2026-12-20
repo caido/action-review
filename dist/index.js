@@ -17400,6 +17400,13 @@ function isAccountLogin(input) {
 function sameLogin(left, right) {
 	return left.toLowerCase() === right.toLowerCase();
 }
+function isApprovalMode(input) {
+	switch (input) {
+		case "human-and-bot":
+		case "human-or-bot": return true;
+		default: return false;
+	}
+}
 function isReviewState(input) {
 	switch (input) {
 		case "APPROVED":
@@ -17416,6 +17423,7 @@ const FALLBACK_FAILURE_SUMMARY = "The next lower-priority group has not approved
 const FALLBACK_SUCCESS_SUMMARY = "The next lower-priority group has approved the head commit.";
 const BOT_SUCCESS_SUMMARY = "A code owner and the required bots have approved the head commit.";
 const FALLBACK_BOT_SUCCESS_SUMMARY = "The next lower-priority group and the required bots have approved the head commit.";
+const HUMAN_OR_BOT_FAILURE_SUMMARY = "No configured human reviewer or bot has approved the head commit.";
 
 // node_modules/.pnpm/@actions+github@9.1.1/node_modules/@actions/github/lib/context.js
 var Context = class {
@@ -27865,6 +27873,14 @@ function parseBots(value) {
 function isBotList(value) {
 	return Array.isArray(value);
 }
+function parseMode(value) {
+	if (value === void 0) return "human-and-bot";
+	if (typeof value !== "string" || !isApprovalMode(value)) return error("mode must be human-and-bot or human-or-bot.");
+	return value;
+}
+function isMode(value) {
+	return value === "human-and-bot" || value === "human-or-bot";
+}
 function parseConfig(text) {
 	let document;
 	try {
@@ -27873,7 +27889,11 @@ function parseConfig(text) {
 		return error(`The configuration is not valid YAML. ${caught instanceof Error ? caught.message : "invalid YAML"}`);
 	}
 	if (!isRecord(document)) return error("The configuration must be a YAML object.");
-	const extra = unexpectedKey(document, ["groups", "bots"]);
+	const extra = unexpectedKey(document, [
+		"groups",
+		"bots",
+		"mode"
+	]);
 	if (extra !== void 0) return error(`The configuration has unknown field ${extra}.`);
 	if (!Array.isArray(document.groups) || document.groups.length === 0) return error("groups must be a non-empty list of stages.");
 	const groups = [];
@@ -27897,11 +27917,15 @@ function parseConfig(text) {
 	if (first === void 0) return error("groups must be a non-empty list of stages.");
 	const bots = parseBots(document.bots);
 	if (!isBotList(bots)) return bots;
+	const mode = parseMode(document.mode);
+	if (!isMode(mode)) return mode;
+	if (mode === "human-or-bot" && bots.length === 0) return error("human-or-bot mode requires at least one bot login.");
 	return {
 		kind: "config",
 		config: {
 			groups: [first, ...rest],
-			bots
+			bots,
+			mode
 		}
 	};
 }
@@ -27949,9 +27973,9 @@ function reviewerForStage(group, pullRequestNumber, authorLogin) {
 		if (reviewer !== void 0 && !sameLogin(reviewer.login, authorLogin)) return reviewer;
 	}
 }
-function isStageFinished(group, pullRequest) {
+function isStageFinished(group, pullRequest, skipAuthorOnly) {
 	const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
-	if (reviewer === void 0) return false;
+	if (reviewer === void 0) return skipAuthorOnly;
 	return hasApproved(pullRequest.reviews, reviewer.login, pullRequest.headSha);
 }
 function getApprovingLogins(config, authorLogin) {
@@ -27978,8 +28002,10 @@ function buildReviewerRequests(config, pullRequest) {
 	for (let index = 0; index < config.groups.length; index += 1) {
 		const group = config.groups[index];
 		if (group === void 0) continue;
-		if (!config.groups.slice(0, index).every((stage) => isStageFinished(stage, pullRequest))) break;
-		if (isStageFinished(group, pullRequest)) continue;
+		const earlier = config.groups.slice(0, index);
+		const skipAuthorOnly = config.mode === "human-or-bot";
+		if (!earlier.every((stage) => isStageFinished(stage, pullRequest, skipAuthorOnly))) break;
+		if (isStageFinished(group, pullRequest, skipAuthorOnly)) continue;
 		const reviewer = reviewerForStage(group, pullRequest.number, pullRequest.authorLogin);
 		if (reviewer === void 0) {
 			const approvers = getApprovingLogins(config, pullRequest.authorLogin);
@@ -28007,11 +28033,36 @@ function buildBotFailureSummary(logins) {
 	const verb = logins.length === 1 ? "has" : "have";
 	return `${logins.join(", ")} ${verb} not approved the head commit.`;
 }
+function buildBotSuccessSummary(logins) {
+	const verb = logins.length === 1 ? "has" : "have";
+	return `${logins.join(", ")} ${verb} approved the head commit.`;
+}
 function buildConclusion(config, pullRequest) {
 	const headSha = pullRequest.headSha;
 	const humanApproved = getApprovingLogins(config, pullRequest.authorLogin).some((login) => hasApproved(pullRequest.reviews, login, headSha));
 	const missingBots = config.bots.filter((login) => !hasApproved(pullRequest.reviews, login, headSha));
 	const fallback = isFallbackGroup(config, pullRequest.authorLogin);
+	if (config.mode === "human-or-bot") {
+		if (humanApproved) {
+			if (fallback) return {
+				conclusion: "success",
+				summary: FALLBACK_SUCCESS_SUMMARY
+			};
+			return {
+				conclusion: "success",
+				summary: SUCCESS_SUMMARY
+			};
+		}
+		const approvedBots = config.bots.filter((login) => hasApproved(pullRequest.reviews, login, headSha));
+		if (approvedBots.length > 0) return {
+			conclusion: "success",
+			summary: buildBotSuccessSummary(approvedBots)
+		};
+		return {
+			conclusion: "failure",
+			summary: HUMAN_OR_BOT_FAILURE_SUMMARY
+		};
+	}
 	if (humanApproved && missingBots.length === 0) {
 		if (fallback && config.bots.length > 0) return {
 			conclusion: "success",
