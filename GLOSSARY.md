@@ -28,7 +28,7 @@ A code owner is a username in the highest-priority group. The `action-review` jo
 
 When the author is the only configured username, the job requires only the configured bots on the head commit.
 
-When `groups` is empty, the configuration has no code owner. The job requires only the configured bots on the head commit, regardless of who opened the pull request.
+When `groups` is empty, the configuration has no code owner. The job requires only the configured bots on the head commit, regardless of the pull request author.
 
 ## Bot
 

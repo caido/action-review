@@ -1,6 +1,6 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the author, and every bot in `bots` have approved the head commit. When the author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
+action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
 
 ## Add the action
 
@@ -10,7 +10,7 @@ action-review requests a pull request's reviewers one stage at a time. The `acti
 4. When that reviewer approves, the action requests the next group.
 5. The `action-review` job passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
 6. When the author is the only configured username, the job passes after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
-7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The job fails until every bot in `bots` approves the head commit, regardless of who opened the pull request. When `bots` is also empty, the job passes.
+7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The job fails until every bot in `bots` approves the head commit, regardless of the pull request author. When `bots` is also empty, the job passes.
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
@@ -56,7 +56,7 @@ groups: []
 
 ## Workflow
 
-The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the author, and every bot in `bots` have approved the head commit. When the author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
+The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
 
 The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
