@@ -9,12 +9,8 @@ import {
   sameLogin,
 } from "./domain.js";
 
-function getLastGroup(groups: readonly [Group, ...Group[]]): Group {
-  const group = groups[groups.length - 1];
-  if (group === undefined) {
-    throw new Error("The configuration has no groups.");
-  }
-  return group;
+function getLastGroup(groups: readonly Group[]): Group | undefined {
+  return groups[groups.length - 1];
 }
 
 export function isApproved(input: {
@@ -121,6 +117,7 @@ export function isFallbackGroup(input: {
   readonly authorLogin: AccountLogin;
 }): boolean {
   const top = getLastGroup(input.config.groups);
+  if (top === undefined) return false;
   const authorOnly = top.reviewers.every((reviewer) =>
     sameLogin(reviewer.login, input.authorLogin),
   );

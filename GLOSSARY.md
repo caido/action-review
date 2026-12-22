@@ -6,7 +6,7 @@ A stage is one group in `.github/action-review.yml`. Stages run from the lowest 
 
 ## Group
 
-A group is an ordered list of GitHub usernames. The action requests one of them for a pull request.
+A group is an ordered list of GitHub usernames. The action requests one of them for a pull request. `groups` may be an empty list.
 
 ## Username
 
@@ -27,6 +27,8 @@ _Avoid_: handle
 A code owner is a username in the highest-priority group. The `action-review` job passes when a code owner, other than the pull request author, has an `APPROVED` review on the head commit, every bot has an `APPROVED` review on that commit, and no later changes request or dismissal has cleared those approvals. When the author is the only code owner, the next lower-priority group that has another member gives that human approval. A configuration with no bots requires only the human approval.
 
 When the author is the only configured username, the job requires only the configured bots on the head commit.
+
+When `groups` is empty, the configuration has no code owner. The job requires only the configured bots on the head commit, regardless of who opened the pull request.
 
 ## Bot
 

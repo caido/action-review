@@ -1273,4 +1273,95 @@ groups:
     });
     expect(history.requestCalls).toEqual([]);
   });
+
+  it("requires every configured bot when groups is empty, regardless of author", async () => {
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups: []
+`;
+    const humanHistory = createHistory(
+      createPullRequest({ authorLogin: "zed" }),
+    );
+    const botHistory = createHistory(
+      createPullRequest({ authorLogin: "renovate[bot]" }),
+    );
+
+    const humanWaiting = await run({
+      configurationText: text,
+      pullRequest: humanHistory.pullRequest(),
+      github: humanHistory.github,
+    });
+    const botAuthorWaiting = await run({
+      configurationText: text,
+      pullRequest: botHistory.pullRequest(),
+      github: botHistory.github,
+    });
+    humanHistory.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: "old123",
+    });
+    const stale = await run({
+      configurationText: text,
+      pullRequest: humanHistory.pullRequest(),
+      github: humanHistory.github,
+    });
+    humanHistory.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    botHistory.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: "abc123",
+    });
+    const humanApproved = await run({
+      configurationText: text,
+      pullRequest: humanHistory.pullRequest(),
+      github: humanHistory.github,
+    });
+    const botAuthorApproved = await run({
+      configurationText: text,
+      pullRequest: botHistory.pullRequest(),
+      github: botHistory.github,
+    });
+
+    expect(toResultWithoutLogFields(humanWaiting)).toEqual({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "coderabbitai[bot] has not approved the head commit.",
+      requested: [],
+    });
+    expect(toResultWithoutLogFields(botAuthorWaiting)).toEqual({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "coderabbitai[bot] has not approved the head commit.",
+      requested: [],
+    });
+    expect(toResultWithoutLogFields(stale)).toEqual({
+      kind: "completed",
+      conclusion: "failure",
+      summary: "coderabbitai[bot] has not approved the head commit.",
+      requested: [],
+    });
+    expect(toResultWithoutLogFields(humanApproved)).toEqual({
+      kind: "completed",
+      conclusion: "success",
+      summary: "The required bots have approved the head commit.",
+      requested: [],
+    });
+    expect(toResultWithoutLogFields(botAuthorApproved)).toEqual({
+      kind: "completed",
+      conclusion: "success",
+      summary: "The required bots have approved the head commit.",
+      requested: [],
+    });
+    expect(humanHistory.requestCalls).toEqual([]);
+    expect(botHistory.requestCalls).toEqual([]);
+  });
 });
