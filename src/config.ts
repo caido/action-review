@@ -127,8 +127,8 @@ export function parseConfig(text: string): ParseResult {
   if (extra !== undefined) {
     return error(`The configuration has unknown field ${extra}.`);
   }
-  if (!Array.isArray(document.groups) || document.groups.length === 0) {
-    return error("groups must be a non-empty list of stages.");
+  if (!Array.isArray(document.groups)) {
+    return error("groups must be a list of stages.");
   }
   const groups: Group[] = [];
   const seen: Login[] = [];
@@ -153,12 +153,8 @@ export function parseConfig(text: string): ParseResult {
     priorities.push(group.priority);
   }
   groups.sort((left, right) => left.priority - right.priority);
-  const [first, ...rest] = groups;
-  if (first === undefined) {
-    return error("groups must be a non-empty list of stages.");
-  }
   const bots = parseBots(document.bots);
   if (!isBotList(bots)) return bots;
-  const config: Config = { groups: [first, ...rest], bots };
+  const config: Config = { groups, bots };
   return { kind: "config", config };
 }

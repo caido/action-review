@@ -14,11 +14,12 @@ import {
 import { parseConfig } from "./config.js";
 import {
   BOT_SUCCESS_SUMMARY,
+  EMPTY_GROUPS_SUCCESS_SUMMARY,
   FAILURE_SUMMARY,
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
   FALLBACK_SUCCESS_SUMMARY,
-  SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
+  REQUIRED_BOTS_SUCCESS_SUMMARY,
   SOLO_AUTHOR_SUCCESS_SUMMARY,
   SUCCESS_SUMMARY,
   type AccountLogin,
@@ -144,11 +145,26 @@ function buildConclusion(input: {
     config: input.config,
     authorLogin: input.pullRequest.authorLogin,
   });
+  if (input.config.groups.length === 0) {
+    if (missingBots.length > 0) {
+      return {
+        conclusion: "failure",
+        summary: buildBotFailureSummary(missingBots),
+      };
+    }
+    if (input.config.bots.length > 0) {
+      return {
+        conclusion: "success",
+        summary: REQUIRED_BOTS_SUCCESS_SUMMARY,
+      };
+    }
+    return { conclusion: "success", summary: EMPTY_GROUPS_SUCCESS_SUMMARY };
+  }
   if (soloAuthor && missingBots.length === 0) {
     if (input.config.bots.length > 0) {
       return {
         conclusion: "success",
-        summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY,
+        summary: REQUIRED_BOTS_SUCCESS_SUMMARY,
       };
     }
     return { conclusion: "success", summary: SOLO_AUTHOR_SUCCESS_SUMMARY };
@@ -189,6 +205,9 @@ function buildFailingStep(input: {
   readonly summary: string;
 }): string {
   const missingBots = getMissingBots(input);
+  if (input.config.groups.length === 0) {
+    return input.summary;
+  }
   if (
     isSoloAuthor({
       config: input.config,

@@ -17417,14 +17417,10 @@ const FALLBACK_SUCCESS_SUMMARY = "The next lower-priority group has approved the
 const BOT_SUCCESS_SUMMARY = "A code owner and the required bots have approved the head commit.";
 const FALLBACK_BOT_SUCCESS_SUMMARY = "The next lower-priority group and the required bots have approved the head commit.";
 const SOLO_AUTHOR_SUCCESS_SUMMARY = "The pull request author is the only configured username.";
-const SOLO_AUTHOR_BOT_SUCCESS_SUMMARY = "The required bots have approved the head commit.";
+const REQUIRED_BOTS_SUCCESS_SUMMARY = "The required bots have approved the head commit.";
+const EMPTY_GROUPS_SUCCESS_SUMMARY = "No usernames are configured.";
 
 // src/approval.ts
-function getLastGroup(groups) {
-	const group = groups[groups.length - 1];
-	if (group === void 0) throw new Error("The configuration has no groups.");
-	return group;
-}
 function isApproved(input) {
 	const matching = input.reviews.flatMap((review, index) => sameLogin(review.login, input.login) ? [{
 		review,
@@ -17492,7 +17488,9 @@ function isSoloAuthor(input) {
 	return getApprovingLogins(input).length === 0;
 }
 function isFallbackGroup(input) {
-	return getLastGroup(input.config.groups).reviewers.every((reviewer) => sameLogin(reviewer.login, input.authorLogin)) && !isSoloAuthor(input);
+	const top = input.config.groups[input.config.groups.length - 1];
+	if (top === void 0) return false;
+	return top.reviewers.every((reviewer) => sameLogin(reviewer.login, input.authorLogin)) && !isSoloAuthor(input);
 }
 function getFallbackGroup(input) {
 	if (!isFallbackGroup(input)) return void 0;
@@ -28032,7 +28030,7 @@ function parseConfig(text) {
 	if (!isRecord(document)) return error("The configuration must be a YAML object.");
 	const extra = unexpectedKey(document, ["groups", "bots"]);
 	if (extra !== void 0) return error(`The configuration has unknown field ${extra}.`);
-	if (!Array.isArray(document.groups) || document.groups.length === 0) return error("groups must be a non-empty list of stages.");
+	if (!Array.isArray(document.groups)) return error("groups must be a list of stages.");
 	const groups = [];
 	const seen = [];
 	for (let index = 0; index < document.groups.length; index += 1) {
@@ -28050,14 +28048,12 @@ function parseConfig(text) {
 		priorities.push(group.priority);
 	}
 	groups.sort((left, right) => left.priority - right.priority);
-	const [first, ...rest] = groups;
-	if (first === void 0) return error("groups must be a non-empty list of stages.");
 	const bots = parseBots(document.bots);
 	if (!isBotList(bots)) return bots;
 	return {
 		kind: "config",
 		config: {
-			groups: [first, ...rest],
+			groups,
 			bots
 		}
 	};
@@ -28149,10 +28145,24 @@ function buildConclusion(input) {
 		config: input.config,
 		authorLogin: input.pullRequest.authorLogin
 	});
+	if (input.config.groups.length === 0) {
+		if (missingBots.length > 0) return {
+			conclusion: "failure",
+			summary: buildBotFailureSummary(missingBots)
+		};
+		if (input.config.bots.length > 0) return {
+			conclusion: "success",
+			summary: REQUIRED_BOTS_SUCCESS_SUMMARY
+		};
+		return {
+			conclusion: "success",
+			summary: EMPTY_GROUPS_SUCCESS_SUMMARY
+		};
+	}
 	if (soloAuthor && missingBots.length === 0) {
 		if (input.config.bots.length > 0) return {
 			conclusion: "success",
-			summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY
+			summary: REQUIRED_BOTS_SUCCESS_SUMMARY
 		};
 		return {
 			conclusion: "success",
@@ -28192,6 +28202,7 @@ function buildConclusion(input) {
 }
 function buildFailingStep(input) {
 	const missingBots = getMissingBots(input);
+	if (input.config.groups.length === 0) return input.summary;
 	if (isSoloAuthor({
 		config: input.config,
 		authorLogin: input.pullRequest.authorLogin

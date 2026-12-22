@@ -44,6 +44,8 @@ describe("README", () => {
     expect(readme).toContain("coderabbitai[bot]");
     expect(readme).toContain("head commit");
     expect(readme).toContain("only configured username");
+    expect(readme).toContain("groups: []");
+    expect(readme).toContain("`groups` is a list. It may be empty.");
     expect(readme).not.toContain("human-or-bot");
     expect(readme).not.toContain("mode:");
     expect(readme).toContain("groups:");
