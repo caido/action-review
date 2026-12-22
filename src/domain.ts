@@ -118,7 +118,6 @@ export const FALLBACK_BOT_SUCCESS_SUMMARY =
   "The next lower-priority group and the required bots have approved the head commit.";
 export const SOLO_AUTHOR_SUCCESS_SUMMARY =
   "The pull request author is the only configured username.";
-export const SOLO_AUTHOR_BOT_SUCCESS_SUMMARY =
+export const REQUIRED_BOTS_SUCCESS_SUMMARY =
   "The required bots have approved the head commit.";
-export const EMPTY_GROUPS_SUCCESS_SUMMARY =
-  "No human reviewers are configured.";
+export const EMPTY_GROUPS_SUCCESS_SUMMARY = "No usernames are configured.";

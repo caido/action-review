@@ -10,7 +10,7 @@ action-review requests a pull request's reviewers one stage at a time. The `acti
 4. When that reviewer approves, the action requests the next group.
 5. The `action-review` job passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
 6. When the author is the only configured username, the job passes after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
-7. When `groups` is empty, the action requests no username. The job fails until every bot in `bots` approves the head commit, regardless of who opened the pull request. When `bots` is also empty, the job passes.
+7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The job fails until every bot in `bots` approves the head commit, regardless of who opened the pull request. When `bots` is also empty, the job passes.
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
@@ -26,7 +26,7 @@ Each reviewer has a GitHub username in `login`. A username is not a team or a bo
 
 When the pull request author is the only configured username, no other username exists in any group. The action then requires only the configured bots on the head commit. When someone else opens the pull request, a configured username other than the author and every configured bot must still approve.
 
-When `groups` is empty, the configuration lists no username. The action requests no reviewer. The job requires every bot in `bots` to approve the head commit, and it applies that rule to every pull request author. An empty `groups` list with `coderabbitai[bot]` in `bots` is bot-only approval.
+When `groups` is empty, the configuration lists no username. The action requests no username. The job requires every bot in `bots` to approve the head commit, and it applies that rule to every pull request author.
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves the head commit. A later comment does not clear the approval. A changes request, a dismissed review, or a later approval of an earlier commit does. The next stage is requested only after that.
 

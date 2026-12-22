@@ -6,7 +6,7 @@ A stage is one group in `.github/action-review.yml`. Stages run from the lowest 
 
 ## Group
 
-A group is an ordered list of GitHub usernames. The action requests one of them for a pull request. `groups` may be an empty list.
+A group is an ordered list of GitHub usernames. The action requests one of them for a pull request. The `groups` list may be empty.
 
 ## Username
 

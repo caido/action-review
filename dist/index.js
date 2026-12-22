@@ -17417,13 +17417,10 @@ const FALLBACK_SUCCESS_SUMMARY = "The next lower-priority group has approved the
 const BOT_SUCCESS_SUMMARY = "A code owner and the required bots have approved the head commit.";
 const FALLBACK_BOT_SUCCESS_SUMMARY = "The next lower-priority group and the required bots have approved the head commit.";
 const SOLO_AUTHOR_SUCCESS_SUMMARY = "The pull request author is the only configured username.";
-const SOLO_AUTHOR_BOT_SUCCESS_SUMMARY = "The required bots have approved the head commit.";
-const EMPTY_GROUPS_SUCCESS_SUMMARY = "No human reviewers are configured.";
+const REQUIRED_BOTS_SUCCESS_SUMMARY = "The required bots have approved the head commit.";
+const EMPTY_GROUPS_SUCCESS_SUMMARY = "No usernames are configured.";
 
 // src/approval.ts
-function getLastGroup(groups) {
-	return groups[groups.length - 1];
-}
 function isApproved(input) {
 	const matching = input.reviews.flatMap((review, index) => sameLogin(review.login, input.login) ? [{
 		review,
@@ -17491,7 +17488,7 @@ function isSoloAuthor(input) {
 	return getApprovingLogins(input).length === 0;
 }
 function isFallbackGroup(input) {
-	const top = getLastGroup(input.config.groups);
+	const top = input.config.groups[input.config.groups.length - 1];
 	if (top === void 0) return false;
 	return top.reviewers.every((reviewer) => sameLogin(reviewer.login, input.authorLogin)) && !isSoloAuthor(input);
 }
@@ -28155,7 +28152,7 @@ function buildConclusion(input) {
 		};
 		if (input.config.bots.length > 0) return {
 			conclusion: "success",
-			summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY
+			summary: REQUIRED_BOTS_SUCCESS_SUMMARY
 		};
 		return {
 			conclusion: "success",
@@ -28165,7 +28162,7 @@ function buildConclusion(input) {
 	if (soloAuthor && missingBots.length === 0) {
 		if (input.config.bots.length > 0) return {
 			conclusion: "success",
-			summary: SOLO_AUTHOR_BOT_SUCCESS_SUMMARY
+			summary: REQUIRED_BOTS_SUCCESS_SUMMARY
 		};
 		return {
 			conclusion: "success",
