@@ -1,6 +1,6 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner and every bot in `bots` have approved the head commit, unless the author is the only configured username or `groups` is empty.
+action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the author, and every bot in `bots` have approved the head commit. When the author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
 
 ## Add the action
 
@@ -56,7 +56,9 @@ groups: []
 
 ## Workflow
 
-The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner and every bot in `bots` have approved the head commit, unless the author is the only configured username or `groups` is empty. The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
+The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the author, and every bot in `bots` have approved the head commit. When the author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
+
+The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
 On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the job for that skip. A failed reviewer request on a same-repo pull request still fails the job.
 
