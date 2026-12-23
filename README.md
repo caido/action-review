@@ -29,6 +29,8 @@ Each reviewer has a GitHub username in `login`. A username is not a team or a bo
 
 `trusted-bots` is an optional list of bot logins, such as `renovate[bot]`. Each bot login appears once. An unset list and an empty list both trust no author. A pull request opened by a login in `trusted-bots` requests no username. The `action-review` job passes on that pull request without a human approval and without an approval from a bot in `bots`.
 
+The exemption covers every head commit of that pull request, including commits that another account pushes later. The job does not check who pushed a commit. Repositories that need approval of later commits must enforce it with branch protection or rulesets.
+
 A pull request from any other author keeps the reviewer requests and the approval requirements. A repository that omits `trusted-bots` keeps those requirements for every author.
 
 When the pull request author is the only configured username, no other username exists in any group. The action then requires only the configured bots on the head commit. When someone else opens the pull request, a configured username other than the author and every configured bot must still approve.
