@@ -24,15 +24,15 @@ _Avoid_: handle
 
 ## Code owner
 
-A code owner is a username in the highest-priority group. The `action-review` commit status is `success` when a code owner, other than the pull request author, has an `APPROVED` review on the head commit, every bot has an `APPROVED` review on that commit, and no later changes request or dismissal has cleared those approvals. The status is `pending` while those approvals are missing.
+A code owner is a username in the highest-priority group. The `action-review` commit status is `success` when a code owner, other than the pull request author, has an `APPROVED` review on the head commit, every bot has an `APPROVED` review on that commit, and no later changes request or dismissal has cleared those approvals. The `action-review` commit status is `pending` while those approvals are missing.
 
 When the author is the only code owner, the next lower-priority group that has another member gives that human approval. A configuration with no bots requires only the human approval.
 
-When the author is a trusted bot, the status is `success` without a human approval and without a bot approval.
+When the author is a trusted bot, the `action-review` commit status is `success` without a human approval and without a bot approval.
 
-When the author is the only configured username, the status requires only the configured bots on the head commit.
+When the author is the only configured username, the `action-review` commit status requires only the configured bots on the head commit.
 
-When `groups` is empty, the configuration has no code owner. The status requires only the configured bots on the head commit, unless the author is a trusted bot.
+When `groups` is empty, the configuration has no code owner. The `action-review` commit status requires only the configured bots on the head commit, unless the author is a trusted bot.
 
 ## Bot
 

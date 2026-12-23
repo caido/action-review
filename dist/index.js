@@ -28252,22 +28252,13 @@ function buildConclusion(input) {
 		summary: buildBotFailureSummary(missingBots)
 	};
 }
-async function createHeadCommitStatus(input) {
-	try {
-		await input.github.createCommitStatus({
-			sha: input.pullRequest.headSha,
-			state: input.state,
-			description: input.description
-		});
-		return { kind: "posted" };
-	} catch (caught) {
-		if (input.pullRequest.fork) return { kind: "ignored" };
-		return {
-			kind: "error",
-			message: caught instanceof Error ? caught.message : "The commit status write failed.",
-			chain: input.chain
-		};
-	}
+function buildCommitStatusWriteError(input) {
+	if (input.pullRequest.fork) return void 0;
+	return {
+		kind: "error",
+		message: input.caught instanceof Error ? input.caught.message : "The commit status write failed.",
+		chain: input.chain
+	};
 }
 async function run(input) {
 	const pullRequestLines = buildPullRequestChainLines(input.pullRequest);
@@ -28300,14 +28291,20 @@ async function run(input) {
 			pullRequest: input.pullRequest
 		});
 		if (check.conclusion === "success") {
-			const statusWrite = await createHeadCommitStatus({
-				github: input.github,
-				pullRequest: input.pullRequest,
-				state: "success",
-				description: check.summary,
-				chain
-			});
-			if (statusWrite.kind === "error") return statusWrite;
+			try {
+				await input.github.createCommitStatus({
+					sha: input.pullRequest.headSha,
+					state: "success",
+					description: check.summary
+				});
+			} catch (caught) {
+				const statusError = buildCommitStatusWriteError({
+					pullRequest: input.pullRequest,
+					caught,
+					chain
+				});
+				if (statusError !== void 0) return statusError;
+			}
 			return {
 				kind: "completed",
 				conclusion: "success",
@@ -28335,14 +28332,20 @@ async function run(input) {
 		config: parsed.config,
 		pullRequest: input.pullRequest
 	});
-	const statusWrite = await createHeadCommitStatus({
-		github: input.github,
-		pullRequest: input.pullRequest,
-		state: outcome.conclusion,
-		description: outcome.summary,
-		chain
-	});
-	if (statusWrite.kind === "error") return statusWrite;
+	try {
+		await input.github.createCommitStatus({
+			sha: input.pullRequest.headSha,
+			state: outcome.conclusion,
+			description: outcome.summary
+		});
+	} catch (caught) {
+		const statusError = buildCommitStatusWriteError({
+			pullRequest: input.pullRequest,
+			caught,
+			chain
+		});
+		if (statusError !== void 0) return statusError;
+	}
 	return {
 		kind: "completed",
 		conclusion: outcome.conclusion,

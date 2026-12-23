@@ -63,11 +63,7 @@ function createPullRequest(
 function createHistory(initial: PullRequest) {
   let current = initial;
   const requestCalls: Login[][] = [];
-  const statusCalls: {
-    readonly sha: string;
-    readonly state: "pending" | "success";
-    readonly description: string;
-  }[] = [];
+  const statusCalls: Parameters<GitHub["createCommitStatus"]>[0][] = [];
   const github: GitHub = {
     async createCommitStatus(input) {
       statusCalls.push(input);
