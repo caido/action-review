@@ -6,7 +6,7 @@ When the pull request author is the only configured username, or when `groups` i
 
 ## Add the action
 
-1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve. `trusted-bots` lists bot logins whose pull requests skip reviewer requests. Omit `trusted-bots` to keep the existing requirements for every author.
+1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve. `trusted-bots` lists bot logins whose pull requests request no username. Omit `trusted-bots` to keep the existing requirements for every author.
 2. Add the workflow below. It needs permission to read the repository and request reviewers.
 3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the job fails.
 4. When that reviewer approves, the action requests the next group.
