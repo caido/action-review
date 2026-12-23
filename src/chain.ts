@@ -105,6 +105,7 @@ export function buildReviewChainLines(input: {
     })
   ) {
     lines.push("The pull request author is a trusted bot.");
+    return lines;
   }
   if (input.config.bots.length === 0) {
     lines.push("Required bots: none.");

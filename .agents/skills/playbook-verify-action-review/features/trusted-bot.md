@@ -41,7 +41,7 @@ PORT=41731 \
 "${SKILL}/scripts/wait-listener.sh" --state "${EVIDENCE}/run.state" --port 41731 --timeout 10
 ```
 
-- **Trusted author.** Copy `fixtures/author-renovate.json`. The exit code is 0, stdout contains `The pull request author is a trusted bot.`, and the log matches `fixtures/expected/trusted-bot.json`.
+- **Trusted author.** Copy `fixtures/author-renovate.json`. The exit code is 0, stdout contains `The pull request author is a trusted bot.` and does not contain `Selected reviewer:` or `Required bot`, and the log matches `fixtures/expected/trusted-bot.json`.
 
 ```bash
 set -euo pipefail
@@ -60,6 +60,8 @@ cp "${SKILL}/fixtures/author-renovate.json" "${EVIDENCE}/fixture.json"
   --label "trusted-author"
 test "$(cat "${EVIDENCE}/trusted-bot/trusted-author.exit")" = "0"
 grep -F -q "The pull request author is a trusted bot." "${EVIDENCE}/trusted-bot/trusted-author.stdout"
+! grep -F -q "Selected reviewer:" "${EVIDENCE}/trusted-bot/trusted-author.stdout"
+! grep -F -q "Required bot" "${EVIDENCE}/trusted-bot/trusted-author.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/trusted-bot.json"
 ```
 

@@ -17558,7 +17558,10 @@ function buildReviewChainLines(input) {
 	if (isTrustedBotAuthor({
 		config: input.config,
 		authorLogin: input.pullRequest.authorLogin
-	})) lines.push("The pull request author is a trusted bot.");
+	})) {
+		lines.push("The pull request author is a trusted bot.");
+		return lines;
+	}
 	if (input.config.bots.length === 0) lines.push("Required bots: none.");
 	else for (const bot of input.config.bots) lines.push(`Required bot ${bot}: ${isApproved({
 		reviews: input.pullRequest.reviews,

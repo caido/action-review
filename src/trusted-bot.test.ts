@@ -295,7 +295,13 @@ groups:
       },
     });
 
-    expect(notes).toContain("The pull request author is a trusted bot.");
+    expect(notes).toEqual([
+      "The pull request is ready for review.",
+      "The pull request is not a fork.",
+      "Head commit: abc123",
+      "The pull request author is a trusted bot.",
+      "The pull request author is a trusted bot.",
+    ]);
   });
 });
 
