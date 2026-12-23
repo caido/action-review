@@ -30,6 +30,7 @@ SKILL=".agents/skills/playbook-verify-action-review"
 EVIDENCE="${SKILL}/evidence"
 NODE="$(mise which node)"
 mise run build
+mkdir -p "${EVIDENCE}"
 cp "${SKILL}/fixtures/author-renovate.json" "${EVIDENCE}/fixture.json"
 : > "${EVIDENCE}/requests.jsonl"
 PORT=41731 \
@@ -97,6 +98,7 @@ SKILL=".agents/skills/playbook-verify-action-review"
 EVIDENCE="${SKILL}/evidence"
 NODE="$(mise which node)"
 "${SKILL}/scripts/stop-run.sh" --state "${EVIDENCE}/run.state"
+mkdir -p "${EVIDENCE}"
 cp "${SKILL}/fixtures/author-renovate.json" "${EVIDENCE}/fixture.json"
 : > "${EVIDENCE}/requests.jsonl"
 PORT=41731 \
