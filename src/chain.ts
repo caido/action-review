@@ -3,8 +3,10 @@ import {
   getFallbackGroup,
   getStageReviewer,
   isApproved,
+  isTrustedBotAuthor,
 } from "./approval.js";
 import {
+  TRUSTED_BOT_SUCCESS_SUMMARY,
   type AccountLogin,
   type Config,
   type Group,
@@ -97,6 +99,15 @@ export function buildReviewChainLines(input: {
   readonly pullRequest: PullRequest;
 }): readonly string[] {
   const lines = [...buildPullRequestChainLines(input.pullRequest)];
+  if (
+    isTrustedBotAuthor({
+      config: input.config,
+      authorLogin: input.pullRequest.authorLogin,
+    })
+  ) {
+    lines.push(TRUSTED_BOT_SUCCESS_SUMMARY);
+    return lines;
+  }
   if (input.config.bots.length === 0) {
     lines.push("Required bots: none.");
   } else {

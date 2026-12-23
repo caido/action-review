@@ -41,7 +41,9 @@ describe("README", () => {
     const readme = readFileSync("README.md", "utf8");
 
     expect(readme).toContain("bots:");
+    expect(readme).toContain("trusted-bots");
     expect(readme).toContain("coderabbitai[bot]");
+    expect(readme).toContain("renovate[bot]");
     expect(readme).toContain("head commit");
     expect(readme).toContain("only configured username");
     expect(readme).toContain("groups: []");

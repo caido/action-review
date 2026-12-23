@@ -379,6 +379,34 @@ describe("review chain lines", () => {
     ]);
   });
 
+  it("stops the review chain after the trusted-bot status", () => {
+    expect(
+      buildReviewChainLines({
+        config: parseTestConfig(`
+bots:
+  - coderabbitai[bot]
+trusted-bots:
+  - renovate[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+  - priority: 2
+    reviewers:
+      - login: dee
+      - login: eve
+`),
+        pullRequest: buildPullRequest({ authorLogin: "renovate[bot]" }),
+      }),
+    ).toEqual([
+      "The pull request is ready for review.",
+      "The pull request is not a fork.",
+      "Head commit: abc123",
+      "The pull request author is a trusted bot.",
+    ]);
+  });
+
   it("builds bot, group, and fallback lines for the full review chain", () => {
     expect(
       buildReviewChainLines({

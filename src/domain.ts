@@ -36,6 +36,7 @@ export type Group = {
 export type Config = {
   readonly groups: readonly Group[];
   readonly bots: readonly BotLogin[];
+  readonly trustedBots: readonly BotLogin[];
 };
 
 export type ReviewState =
@@ -121,3 +122,5 @@ export const SOLO_AUTHOR_SUCCESS_SUMMARY =
 export const REQUIRED_BOTS_SUCCESS_SUMMARY =
   "The required bots have approved the head commit.";
 export const EMPTY_GROUPS_SUCCESS_SUMMARY = "No usernames are configured.";
+export const TRUSTED_BOT_SUCCESS_SUMMARY =
+  "The pull request author is a trusted bot.";

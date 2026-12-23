@@ -5,6 +5,7 @@ import {
   isFallbackGroup,
   isSoloAuthor,
   isStageFinished,
+  isTrustedBotAuthor,
 } from "./approval.js";
 import {
   buildFailureOutput,
@@ -22,6 +23,7 @@ import {
   REQUIRED_BOTS_SUCCESS_SUMMARY,
   SOLO_AUTHOR_SUCCESS_SUMMARY,
   SUCCESS_SUMMARY,
+  TRUSTED_BOT_SUCCESS_SUMMARY,
   type AccountLogin,
   type CheckConclusion,
   type Config,
@@ -41,6 +43,14 @@ function buildReviewerRequests(input: {
   readonly pullRequest: PullRequest;
 }): ReviewerPlan {
   if (input.pullRequest.draft) return { kind: "request", reviewers: [] };
+  if (
+    isTrustedBotAuthor({
+      config: input.config,
+      authorLogin: input.pullRequest.authorLogin,
+    })
+  ) {
+    return { kind: "request", reviewers: [] };
+  }
   for (let index = 0; index < input.config.groups.length; index += 1) {
     const group = input.config.groups[index];
     if (group === undefined) continue;
@@ -135,6 +145,14 @@ function buildConclusion(input: {
   readonly conclusion: CheckConclusion;
   readonly summary: string;
 } {
+  if (
+    isTrustedBotAuthor({
+      config: input.config,
+      authorLogin: input.pullRequest.authorLogin,
+    })
+  ) {
+    return { conclusion: "success", summary: TRUSTED_BOT_SUCCESS_SUMMARY };
+  }
   const humanApproved = isHumanApproved(input);
   const missingBots = getMissingBots(input);
   const fallback = isFallbackGroup({

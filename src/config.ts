@@ -89,23 +89,26 @@ function isGroup(value: Group | ParseResult): value is Group {
   return !("kind" in value);
 }
 
-function parseBots(value: unknown): BotLogin[] | ParseResult {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) {
-    return error("bots must be a list of bot logins.");
+function parseBotLogins(input: {
+  readonly value: unknown;
+  readonly field: "bots" | "trusted-bots";
+}): BotLogin[] | ParseResult {
+  if (input.value === undefined) return [];
+  if (!Array.isArray(input.value)) {
+    return error(`${input.field} must be a list of bot logins.`);
   }
-  const bots: BotLogin[] = [];
-  for (let index = 0; index < value.length; index += 1) {
-    const entry = value[index];
+  const logins: BotLogin[] = [];
+  for (let index = 0; index < input.value.length; index += 1) {
+    const entry = input.value[index];
     if (typeof entry !== "string" || !isBotLogin(entry)) {
-      return error(`bots[${index}] must be a bot login.`);
+      return error(`${input.field}[${index}] must be a bot login.`);
     }
-    if (bots.some((login) => sameLogin(login, entry))) {
-      return error(`bots lists ${entry} more than once.`);
+    if (logins.some((login) => sameLogin(login, entry))) {
+      return error(`${input.field} lists ${entry} more than once.`);
     }
-    bots.push(entry);
+    logins.push(entry);
   }
-  return bots;
+  return logins;
 }
 
 function isBotList(value: BotLogin[] | ParseResult): value is BotLogin[] {
@@ -123,7 +126,7 @@ export function parseConfig(text: string): ParseResult {
   if (!isRecord(document)) {
     return error("The configuration must be a YAML object.");
   }
-  const extra = unexpectedKey(document, ["groups", "bots"]);
+  const extra = unexpectedKey(document, ["groups", "bots", "trusted-bots"]);
   if (extra !== undefined) {
     return error(`The configuration has unknown field ${extra}.`);
   }
@@ -153,8 +156,13 @@ export function parseConfig(text: string): ParseResult {
     priorities.push(group.priority);
   }
   groups.sort((left, right) => left.priority - right.priority);
-  const bots = parseBots(document.bots);
+  const bots = parseBotLogins({ value: document.bots, field: "bots" });
   if (!isBotList(bots)) return bots;
-  const config: Config = { groups, bots };
+  const trustedBots = parseBotLogins({
+    value: document["trusted-bots"],
+    field: "trusted-bots",
+  });
+  if (!isBotList(trustedBots)) return trustedBots;
+  const config: Config = { groups, bots, trustedBots };
   return { kind: "config", config };
 }
