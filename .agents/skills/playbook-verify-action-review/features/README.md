@@ -43,3 +43,4 @@ Each feature file starts with an H1 and one paragraph of user-visible behavior. 
 - [Read the base branch configuration](./base-branch-config.md) covers a pull request whose workspace file differs from the base branch.
 - [Skip fork reviewer requests](./fork-review.md) covers a fork pull request that skips reviewer requests and still reports the job result.
 - [Pass when the author is the only configured username](./solo-author.md) covers a pull request whose author is the only configured username.
+- [Pass a trusted-bot author](./trusted-bot.md) covers a pull request opened by a login in `trusted-bots`, and the existing requirements for every other author.

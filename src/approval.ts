@@ -108,6 +108,15 @@ export function isSoloAuthor(input: {
   return getApprovingLogins(input).length === 0;
 }
 
+export function isTrustedBotAuthor(input: {
+  readonly config: Config;
+  readonly authorLogin: AccountLogin;
+}): boolean {
+  return input.config.trustedBots.some((login) =>
+    sameLogin(login, input.authorLogin),
+  );
+}
+
 export function isFallbackGroup(input: {
   readonly config: Config;
   readonly authorLogin: AccountLogin;

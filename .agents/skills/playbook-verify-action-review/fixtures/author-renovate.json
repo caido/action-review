@@ -1,0 +1,10 @@
+{
+  "number": 1,
+  "draft": false,
+  "author": "renovate[bot]",
+  "sha": "abc123",
+  "requested": [],
+  "reviews": [],
+  "headRepo": "acme/widgets",
+  "baseSha": "base123"
+}

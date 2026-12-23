@@ -1,16 +1,19 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
+action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without those approvals.
+
+When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 
 ## Add the action
 
-1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve.
+1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve. `trusted-bots` lists bot logins whose pull requests skip reviewer requests. Omit `trusted-bots` to keep the existing requirements for every author.
 2. Add the workflow below. It needs permission to read the repository and request reviewers.
 3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the job fails.
 4. When that reviewer approves, the action requests the next group.
 5. The `action-review` job passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
 6. When the author is the only configured username, the job passes after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
-7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The job fails until every bot in `bots` approves the head commit, regardless of the pull request author. When `bots` is also empty, the job passes.
+7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The job fails until every bot in `bots` approves the head commit, unless the author is a trusted bot. When `bots` is also empty, the job passes.
+8. When the pull request author is a login in `trusted-bots`, the action requests no username. The job passes without a human approval and without a review from a bot in `bots`.
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
@@ -24,9 +27,13 @@ Each reviewer has a GitHub username in `login`. A username is not a team or a bo
 
 `bots` is an optional list of bot logins, such as `coderabbitai[bot]`. Each bot login appears once. A comment is not an `APPROVED` review, and a skipped, errored, or rate-limited bot run is not one either. An approval on an earlier commit does not pass the check. The action runs again on every push.
 
+`trusted-bots` is an optional list of bot logins, such as `renovate[bot]`. Each bot login appears once. An unset list and an empty list both trust no author. A pull request opened by a login in `trusted-bots` requests no username. The `action-review` job passes on that pull request without a human approval and without an approval from a bot in `bots`.
+
+A pull request from any other author keeps the reviewer requests and the approval requirements. A repository that omits `trusted-bots` keeps those requirements for every author.
+
 When the pull request author is the only configured username, no other username exists in any group. The action then requires only the configured bots on the head commit. When someone else opens the pull request, a configured username other than the author and every configured bot must still approve.
 
-When `groups` is empty, the configuration lists no username. The action requests no username. The job requires every bot in `bots` to approve the head commit, and it applies that rule to every pull request author.
+When `groups` is empty, the configuration lists no username. The action requests no username. The job requires every bot in `bots` to approve the head commit, unless the author is a trusted bot.
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves the head commit. A later comment does not clear the approval. A changes request, a dismissed review, or a later approval of an earlier commit does. The next stage is requested only after that.
 
@@ -54,9 +61,23 @@ bots:
 groups: []
 ```
 
+```yaml
+bots:
+  - coderabbitai[bot]
+trusted-bots:
+  - renovate[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: dee
+```
+
 ## Workflow
 
-The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit.
+The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without those approvals.
+
+When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 
 The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 

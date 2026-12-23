@@ -17419,6 +17419,7 @@ const FALLBACK_BOT_SUCCESS_SUMMARY = "The next lower-priority group and the requ
 const SOLO_AUTHOR_SUCCESS_SUMMARY = "The pull request author is the only configured username.";
 const REQUIRED_BOTS_SUCCESS_SUMMARY = "The required bots have approved the head commit.";
 const EMPTY_GROUPS_SUCCESS_SUMMARY = "No usernames are configured.";
+const TRUSTED_BOT_SUCCESS_SUMMARY = "The pull request author is a trusted bot.";
 
 // src/approval.ts
 function isApproved(input) {
@@ -17487,6 +17488,9 @@ function getApprovingLogins(input) {
 function isSoloAuthor(input) {
 	return getApprovingLogins(input).length === 0;
 }
+function isTrustedBotAuthor(input) {
+	return input.config.trustedBots.some((login) => sameLogin(login, input.authorLogin));
+}
 function isFallbackGroup(input) {
 	const top = input.config.groups[input.config.groups.length - 1];
 	if (top === void 0) return false;
@@ -17551,6 +17555,10 @@ function buildFallbackLine(input) {
 }
 function buildReviewChainLines(input) {
 	const lines = [...buildPullRequestChainLines(input.pullRequest)];
+	if (isTrustedBotAuthor({
+		config: input.config,
+		authorLogin: input.pullRequest.authorLogin
+	})) lines.push("The pull request author is a trusted bot.");
 	if (input.config.bots.length === 0) lines.push("Required bots: none.");
 	else for (const bot of input.config.bots) lines.push(`Required bot ${bot}: ${isApproved({
 		reviews: input.pullRequest.reviews,
@@ -28005,17 +28013,17 @@ function parseGroup(value, path) {
 function isGroup(value) {
 	return !("kind" in value);
 }
-function parseBots(value) {
-	if (value === void 0) return [];
-	if (!Array.isArray(value)) return error("bots must be a list of bot logins.");
-	const bots = [];
-	for (let index = 0; index < value.length; index += 1) {
-		const entry = value[index];
-		if (typeof entry !== "string" || !isBotLogin(entry)) return error(`bots[${index}] must be a bot login.`);
-		if (bots.some((login) => sameLogin(login, entry))) return error(`bots lists ${entry} more than once.`);
-		bots.push(entry);
+function parseBotLogins(input) {
+	if (input.value === void 0) return [];
+	if (!Array.isArray(input.value)) return error(`${input.field} must be a list of bot logins.`);
+	const logins = [];
+	for (let index = 0; index < input.value.length; index += 1) {
+		const entry = input.value[index];
+		if (typeof entry !== "string" || !isBotLogin(entry)) return error(`${input.field}[${index}] must be a bot login.`);
+		if (logins.some((login) => sameLogin(login, entry))) return error(`${input.field} lists ${entry} more than once.`);
+		logins.push(entry);
 	}
-	return bots;
+	return logins;
 }
 function isBotList(value) {
 	return Array.isArray(value);
@@ -28028,7 +28036,11 @@ function parseConfig(text) {
 		return error(`The configuration is not valid YAML. ${caught instanceof Error ? caught.message : "invalid YAML"}`);
 	}
 	if (!isRecord(document)) return error("The configuration must be a YAML object.");
-	const extra = unexpectedKey(document, ["groups", "bots"]);
+	const extra = unexpectedKey(document, [
+		"groups",
+		"bots",
+		"trusted-bots"
+	]);
 	if (extra !== void 0) return error(`The configuration has unknown field ${extra}.`);
 	if (!Array.isArray(document.groups)) return error("groups must be a list of stages.");
 	const groups = [];
@@ -28048,13 +28060,22 @@ function parseConfig(text) {
 		priorities.push(group.priority);
 	}
 	groups.sort((left, right) => left.priority - right.priority);
-	const bots = parseBots(document.bots);
+	const bots = parseBotLogins({
+		value: document.bots,
+		field: "bots"
+	});
 	if (!isBotList(bots)) return bots;
+	const trustedBots = parseBotLogins({
+		value: document["trusted-bots"],
+		field: "trusted-bots"
+	});
+	if (!isBotList(trustedBots)) return trustedBots;
 	return {
 		kind: "config",
 		config: {
 			groups,
-			bots
+			bots,
+			trustedBots
 		}
 	};
 }
@@ -28062,6 +28083,13 @@ function parseConfig(text) {
 // src/run.ts
 function buildReviewerRequests(input) {
 	if (input.pullRequest.draft) return {
+		kind: "request",
+		reviewers: []
+	};
+	if (isTrustedBotAuthor({
+		config: input.config,
+		authorLogin: input.pullRequest.authorLogin
+	})) return {
 		kind: "request",
 		reviewers: []
 	};
@@ -28135,6 +28163,13 @@ function isHumanApproved(input) {
 	}));
 }
 function buildConclusion(input) {
+	if (isTrustedBotAuthor({
+		config: input.config,
+		authorLogin: input.pullRequest.authorLogin
+	})) return {
+		conclusion: "success",
+		summary: TRUSTED_BOT_SUCCESS_SUMMARY
+	};
 	const humanApproved = isHumanApproved(input);
 	const missingBots = getMissingBots(input);
 	const fallback = isFallbackGroup({

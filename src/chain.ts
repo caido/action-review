@@ -3,6 +3,7 @@ import {
   getFallbackGroup,
   getStageReviewer,
   isApproved,
+  isTrustedBotAuthor,
 } from "./approval.js";
 import {
   type AccountLogin,
@@ -97,6 +98,14 @@ export function buildReviewChainLines(input: {
   readonly pullRequest: PullRequest;
 }): readonly string[] {
   const lines = [...buildPullRequestChainLines(input.pullRequest)];
+  if (
+    isTrustedBotAuthor({
+      config: input.config,
+      authorLogin: input.pullRequest.authorLogin,
+    })
+  ) {
+    lines.push("The pull request author is a trusted bot.");
+  }
   if (input.config.bots.length === 0) {
     lines.push("Required bots: none.");
   } else {
