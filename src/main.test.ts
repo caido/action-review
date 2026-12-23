@@ -632,27 +632,25 @@ function listenMain(input: {
       const pull = "/repos/acme/widgets/pulls/1";
       if (request.method === "GET" && url.pathname === pull) {
         response.end(
-          JSON.stringify(
-            {
-              ...pullPayload({
-                number: 1,
-                author: "zed",
-                requested: [],
-                ...(input.headRepo !== undefined
-                  ? { headRepo: input.headRepo }
-                  : {}),
-              }),
-              head: {
-                sha: input.headSha ?? "abc123",
-                repo:
-                  input.headRepo === undefined
-                    ? { full_name: "acme/widgets" }
-                    : input.headRepo === null
-                      ? null
-                      : { full_name: input.headRepo },
-              },
+          JSON.stringify({
+            ...pullPayload({
+              number: 1,
+              author: "zed",
+              requested: [],
+              ...(input.headRepo !== undefined
+                ? { headRepo: input.headRepo }
+                : {}),
+            }),
+            head: {
+              sha: input.headSha ?? "abc123",
+              repo:
+                input.headRepo === undefined
+                  ? { full_name: "acme/widgets" }
+                  : input.headRepo === null
+                    ? null
+                    : { full_name: input.headRepo },
             },
-          ),
+          }),
         );
         return;
       }
@@ -725,7 +723,9 @@ async function runMain(
     JSON.stringify({
       pull_request: {
         number: 1,
-        ...(event.headSha === undefined ? {} : { head: { sha: event.headSha } }),
+        ...(event.headSha === undefined
+          ? {}
+          : { head: { sha: event.headSha } }),
       },
     }),
   );
