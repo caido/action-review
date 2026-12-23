@@ -1,12 +1,12 @@
 # Pass when the author is the only configured username
 
-When the pull request author is the only configured username, the `action-review` job requires only the configured bots on the head commit. The job passes after every configured bot approves that commit.
+When the pull request author is the only configured username, the `action-review` status requires only the configured bots on the head commit. The status is `success` after every configured bot approves that commit.
 
 ## Sub-features
 
-- `waiting` fails when `dee` is the author and `coderabbitai[bot]` has not approved the head commit.
-- `bot-approved` passes after `coderabbitai[bot]` approves the head commit on that author-only pull request.
-- `other-author` still fails when `zed` opens the pull request and only the bot has approved.
+- `waiting` posts a `pending` status when `dee` is the author and `coderabbitai[bot]` has not approved the head commit.
+- `bot-approved` posts a `success` status after `coderabbitai[bot]` approves the head commit on that author-only pull request.
+- `other-author` still posts a `pending` status when `zed` opens the pull request and only the bot has approved.
 
 ## How to get to it (user POV)
 
@@ -41,7 +41,7 @@ PORT=41731 \
 "${SKILL}/scripts/wait-listener.sh" --state "${EVIDENCE}/run.state" --port 41731 --timeout 10
 ```
 
-- **Waiting.** Copy `fixtures/author-dee.json`. The exit code is 1, stdout contains `coderabbitai[bot] has not approved the head commit.`, and the log matches `fixtures/expected/solo-waiting.json`.
+- **Waiting.** Copy `fixtures/author-dee.json`. The exit code is 0, stdout contains `coderabbitai[bot] has not approved the head commit.`, and the log matches `fixtures/expected/solo-waiting.json`.
 
 ```bash
 set -euo pipefail
@@ -58,7 +58,7 @@ cp "${SKILL}/fixtures/author-dee.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/solo-author/scratch" \
   --evidence "${EVIDENCE}/solo-author" \
   --label "waiting"
-test "$(cat "${EVIDENCE}/solo-author/waiting.exit")" = "1"
+test "$(cat "${EVIDENCE}/solo-author/waiting.exit")" = "0"
 grep -F -q "coderabbitai[bot] has not approved the head commit." "${EVIDENCE}/solo-author/waiting.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/solo-waiting.json"
 ```
@@ -82,7 +82,7 @@ grep -q "The required bots have approved the head commit." "${EVIDENCE}/solo-aut
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/solo-bot-approved.json"
 ```
 
-- **Other author.** Copy `fixtures/bot-approved-other.json`. The exit code is 1, stdout contains `No code owner has approved the head commit.`, and the log matches `fixtures/expected/solo-other-author.json`. Restore the baseline stand-in configuration after this recipe by running Cleanup and Launch.
+- **Other author.** Copy `fixtures/bot-approved-other.json`. The exit code is 0, stdout contains `No code owner has approved the head commit.`, and the log matches `fixtures/expected/solo-other-author.json`. Restore the baseline stand-in configuration after this recipe by running Cleanup and Launch.
 
 ```bash
 set -euo pipefail
@@ -96,7 +96,7 @@ cp "${SKILL}/fixtures/bot-approved-other.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/solo-author/scratch" \
   --evidence "${EVIDENCE}/solo-author" \
   --label "other-author"
-test "$(cat "${EVIDENCE}/solo-author/other-author.exit")" = "1"
+test "$(cat "${EVIDENCE}/solo-author/other-author.exit")" = "0"
 grep -q "No code owner has approved the head commit." "${EVIDENCE}/solo-author/other-author.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/solo-other-author.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
@@ -105,5 +105,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ## Gotchas
 
 - The default Launch configuration lists more than one human. This recipe starts the stand-in with `fixtures/action-review-solo.yml`.
-- Exit code 1 is the expected waiting result. `run-action.sh` still exits 0 after it records that code.
+- A waiting status still exits 0. Assert the request log for the `pending` commit status.
 - After this recipe, run Cleanup and Launch before a recipe that expects the default configuration.

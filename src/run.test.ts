@@ -64,6 +64,9 @@ function createHistory(initial: PullRequest) {
   let current = initial;
   const requestCalls: Login[][] = [];
   const github: GitHub = {
+    async createCommitStatus() {
+      return undefined;
+    },
     async requestReviewers({ reviewers }) {
       requestCalls.push([...reviewers]);
       const requestedReviewers = [...current.requestedReviewers];
@@ -128,7 +131,7 @@ describe("staged reviewer requests", () => {
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [login("ann")],
     });
@@ -150,13 +153,13 @@ describe("staged reviewer requests", () => {
     const advanced = await requestCurrentStage(history);
 
     expect(advanced).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       requested: [login("eve")],
     });
     expect(history.requestCalls).toEqual([[login("bob")], [login("eve")]]);
   });
 
-  it("fails the action-review check until a code owner approves", async () => {
+  it("keeps the action-review status pending until a code owner approves", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
     const failures: string[] = [];
     const report = {
@@ -170,11 +173,8 @@ describe("staged reviewer requests", () => {
 
     const waiting = await requestCurrentStage(history);
     reportRun(waiting, report);
-    expect(failures).toHaveLength(1);
-    expect(failures[0]).toContain("Head commit: abc123");
-    expect(failures[0]).toContain(
-      "Failing step: No code owner has approved the head commit.",
-    );
+    expect(waiting).toMatchObject({ conclusion: "pending" });
+    expect(failures).toEqual([]);
 
     history.addReview({
       login: login("ann"),
@@ -184,11 +184,8 @@ describe("staged reviewer requests", () => {
     });
     const ownersRequested = await requestCurrentStage(history);
     reportRun(ownersRequested, report);
-    expect(ownersRequested).toMatchObject({ conclusion: "failure" });
-    expect(failures).toHaveLength(2);
-    expect(failures[1]).toContain(
-      "Failing step: No code owner has approved the head commit.",
-    );
+    expect(ownersRequested).toMatchObject({ conclusion: "pending" });
+    expect(failures).toEqual([]);
 
     history.addReview({
       login: login("dee"),
@@ -233,7 +230,7 @@ describe("staged reviewer requests", () => {
 
     const result = await requestCurrentStage(history);
 
-    expect(result).toMatchObject({ conclusion: "failure", requested: [] });
+    expect(result).toMatchObject({ conclusion: "pending", requested: [] });
     expect(history.requestCalls).toEqual([]);
   });
 
@@ -315,7 +312,7 @@ groups:
     const result = await requestCurrentStage(history);
 
     expect(result).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       requested: [login("dee")],
     });
     expect(history.requestCalls).toEqual([[login("dee")]]);
@@ -436,6 +433,9 @@ groups:
     const history = createHistory(createPullRequest());
     const calls: string[] = [];
     const github: GitHub = {
+      async createCommitStatus() {
+        return undefined;
+      },
       async requestReviewers() {
         calls.push("request");
       },
@@ -519,7 +519,7 @@ groups:
     });
 
     expect(waiting).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       requested: [login("dee")],
     });
     expect(approved).toMatchObject({
@@ -563,7 +563,7 @@ groups:
     });
     expect(pushed).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [login("dee")],
     });
@@ -597,7 +597,7 @@ groups:
     });
 
     expect(result).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
   });
@@ -630,12 +630,12 @@ groups:
     });
 
     expect(result).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
   });
 
-  it("fails when a required bot has no APPROVED review on the head commit", async () => {
+  it("stays pending when a required bot has no APPROVED review on the head commit", async () => {
     const text = `
 bots:
   - coderabbitai[bot]
@@ -684,19 +684,19 @@ groups:
     expect(results.map(toResultWithoutLogFields)).toEqual([
       {
         kind: "completed",
-        conclusion: "failure",
+        conclusion: "pending",
         summary: "coderabbitai[bot] has not approved the head commit.",
         requested: [],
       },
       {
         kind: "completed",
-        conclusion: "failure",
+        conclusion: "pending",
         summary: "coderabbitai[bot] has not approved the head commit.",
         requested: [],
       },
       {
         kind: "completed",
-        conclusion: "failure",
+        conclusion: "pending",
         summary: "coderabbitai[bot] has not approved the head commit.",
         requested: [],
       },
@@ -745,7 +745,7 @@ groups:
     });
 
     expect(oneMissing).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "dependabot[bot] has not approved the head commit.",
     });
     expect(approved).toMatchObject({
@@ -805,13 +805,13 @@ groups:
 
     expect(lower).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
     expect(stale).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
@@ -859,7 +859,7 @@ groups:
     });
 
     expect(lower).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
     expect(approved).toMatchObject({
@@ -910,7 +910,7 @@ groups:
     });
 
     expect(stale).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
     expect(approved).toMatchObject({
@@ -966,7 +966,7 @@ groups:
 
     expect(own).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
@@ -1053,7 +1053,7 @@ groups:
     const approved = await requestCurrentStage(history);
 
     expect(waiting).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [login("ann")],
     });
@@ -1064,14 +1064,14 @@ groups:
     });
   });
 
-  it("skips reviewer requests on a fork pull request and still fails without approval", async () => {
+  it("skips reviewer requests on a fork pull request and stays pending without approval", async () => {
     const history = createHistory(createPullRequest({ number: 1, fork: true }));
 
     const result = await requestCurrentStage(history);
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [],
     });
@@ -1133,7 +1133,7 @@ groups:
     });
 
     expect(botOnly).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
     expect(both).toMatchObject({
@@ -1185,13 +1185,13 @@ groups:
 
     expect(toResultWithoutLogFields(waiting)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
     expect(toResultWithoutLogFields(stale)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
@@ -1241,7 +1241,7 @@ groups:
     });
 
     expect(botOnly).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
@@ -1333,19 +1333,19 @@ groups: []
 
     expect(toResultWithoutLogFields(humanWaiting)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
     expect(toResultWithoutLogFields(botAuthorWaiting)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
     expect(toResultWithoutLogFields(stale)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });

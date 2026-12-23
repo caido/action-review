@@ -13,5 +13,14 @@
     "method": "GET",
     "path": "/repos/acme/widgets/contents/.github%2Faction-review.yml?ref=base123",
     "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/repos/acme/widgets/statuses/abc123",
+    "body": {
+      "state": "pending",
+      "context": "action-review",
+      "description": "coderabbitai[bot] has not approved the head commit."
+    }
   }
 ]

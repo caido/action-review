@@ -268,5 +268,23 @@ export function createGitHub(input: {
         );
       }
     },
+    async createCommitStatus(query) {
+      try {
+        await octokit.rest.repos.createCommitStatus({
+          owner,
+          repo,
+          sha: query.sha,
+          state: query.state,
+          context: "action-review",
+          description: query.description,
+        });
+      } catch (caught: unknown) {
+        throw explain(
+          caught,
+          "POST",
+          `repos/${owner}/${repo}/statuses/${query.sha}`,
+        );
+      }
+    },
   };
 }

@@ -5,7 +5,7 @@ After the requested reviewer approves, the action requests one username from the
 ## Sub-features
 
 - `next-dee` requests `dee` for pull request 1 after `ann` approves.
-- `still-failing` leaves the `action-review` job failing.
+- `still-pending` leaves the `action-review` status `pending`.
 
 ## How to get to it (user POV)
 
@@ -19,7 +19,7 @@ Preconditions:
 - The stand-in is listening on port 41731.
 - `ann` is the reviewer pull request 1 would request from the first group.
 
-- **Approval.** Copy `fixtures/ann-approved.json` and run the action. The exit code is 1, stdout contains `Requested dee.`, and the log matches `fixtures/expected/next-stage.json`.
+- **Approval.** Copy `fixtures/ann-approved.json` and run the action. The exit code is 0, stdout contains `Requested dee.`, and the log matches `fixtures/expected/next-stage.json`.
 
 ```bash
 set -euo pipefail
@@ -36,7 +36,7 @@ cp "${SKILL}/fixtures/ann-approved.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/next-stage/scratch" \
   --evidence "${EVIDENCE}/next-stage" \
   --label "next"
-test "$(cat "${EVIDENCE}/next-stage/next.exit")" = "1"
+test "$(cat "${EVIDENCE}/next-stage/next.exit")" = "0"
 grep -q "Requested dee." "${EVIDENCE}/next-stage/next.stdout"
 grep -q "No code owner has approved the head commit." "${EVIDENCE}/next-stage/next.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/next-stage.json"
@@ -45,5 +45,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 
 ## Gotchas
 
-- An approval from `ann` does not pass the job. `dee` and `eve` are the code owners.
+- An approval from `ann` does not set the status to `success`. `dee` and `eve` are the code owners.
 - Copy `ann-approved.json` after any earlier request. The stand-in keeps names it already appended to the fixture.

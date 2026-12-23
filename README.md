@@ -1,23 +1,25 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without a human approval and without a bot approval.
+action-review requests a pull request's reviewers one stage at a time. The action posts one `action-review` commit status on the head commit it fetched. The status is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved that commit, and `success` once those approvals are present.
+
+The workflow job succeeds when the status is `pending` or `success`. When the pull request author is a login in `trusted-bots`, the status is `success` without a human approval and without a bot approval.
 
 When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 
 ## Add the action
 
 1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve. `trusted-bots` lists bot logins whose pull requests request no username. Omit `trusted-bots` to keep the existing requirements for every author.
-2. Add the workflow below. It needs permission to read the repository and request reviewers.
-3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, and the job fails.
+2. Add the workflow below. It needs permission to read the repository, request reviewers, and write commit statuses. Name the job something other than `action-review`. Give the workflow a concurrency group per pull request with `cancel-in-progress: true`.
+3. Mark the pull request ready for review. The action requests one username from the lowest-priority group, posts a `pending` `action-review` status, and the job succeeds.
 4. When that reviewer approves, the action requests the next group.
-5. The `action-review` job passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
-6. When the author is the only configured username, the job passes after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
-7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The job fails until every bot in `bots` approves the head commit, unless the author is a trusted bot. When `bots` is also empty, the job passes.
-8. When the pull request author is a login in `trusted-bots`, the action requests no username. The job passes without a human approval and without a bot approval.
+5. The `action-review` status is `success` when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
+6. When the author is the only configured username, the status is `success` after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
+7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The status stays `pending` until every bot in `bots` approves the head commit, unless the author is a trusted bot. When `bots` is also empty, the status is `success`.
+8. When the pull request author is a login in `trusted-bots`, the action requests no username. The status is `success` without a human approval and without a bot approval.
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
-A fork pull request runs with the read-only token. The action skips reviewer requests and the job still reports the pass or fail result.
+A fork pull request runs with the read-only token. The action skips reviewer requests. The read-only token cannot post the commit status, and the job still succeeds for that skip. A failed status write on a same-repo pull request fails the job.
 
 ## Configuration
 
@@ -25,23 +27,23 @@ The file is YAML. `groups` is a list. It may be empty. Each group has a `priorit
 
 Each reviewer has a GitHub username in `login`. A username is not a team or a bot login, and each username appears once. Every listed username is eligible for selection. The action requests one username per stage.
 
-`bots` is an optional list of bot logins, such as `coderabbitai[bot]`. Each bot login appears once. A comment is not an `APPROVED` review, and a skipped, errored, or rate-limited bot run is not one either. An approval on an earlier commit does not pass the check. The action runs again on every push.
+`bots` is an optional list of bot logins, such as `coderabbitai[bot]`. Each bot login appears once. A comment is not an `APPROVED` review, and a skipped, errored, or rate-limited bot run is not one either. An approval on an earlier commit does not set the status to `success`. The action runs again on every push.
 
-`trusted-bots` is an optional list of bot logins, such as `renovate[bot]`. Each bot login appears once. An unset list and an empty list both trust no author. A pull request opened by a login in `trusted-bots` requests no username. The `action-review` job passes on that pull request without a human approval and without a bot approval.
+`trusted-bots` is an optional list of bot logins, such as `renovate[bot]`. Each bot login appears once. An unset list and an empty list both trust no author. A pull request opened by a login in `trusted-bots` requests no username. The `action-review` status is `success` on that pull request without a human approval and without a bot approval.
 
-When the pull request author is a trusted bot, the `action-review` job passes on every head commit of that pull request, including commits that another account pushes later. The job does not check who pushed a commit. Repositories that need approval of later commits must enforce it with branch protection or rulesets.
+When the pull request author is a trusted bot, the `action-review` status is `success` on every head commit of that pull request, including commits that another account pushes later. The action does not check who pushed a commit. Repositories that need approval of later commits must enforce it with branch protection or rulesets.
 
 A pull request from any other author keeps the reviewer requests and the approval requirements. A repository that omits `trusted-bots` keeps those requirements for every author.
 
 When the pull request author is the only configured username, no other username exists in any group. The action then requires only the configured bots on the head commit. When someone else opens the pull request, a configured username other than the author and every configured bot must still approve.
 
-When `groups` is empty, the configuration lists no username. The action requests no username. The job requires every bot in `bots` to approve the head commit, unless the author is a trusted bot.
+When `groups` is empty, the configuration lists no username. The action requests no username. The status requires every bot in `bots` to approve the head commit, unless the author is a trusted bot.
 
 The action picks one username per stage. It starts at pull request number minus one, modulo the number of usernames in that group, then skips the author. A stage finishes when that reviewer approves the head commit. A later comment does not clear the approval. A changes request, a dismissed review, or a later approval of an earlier commit does. The next stage is requested only after that.
 
 The workflow input `configuration-path` defaults to `.github/action-review.yml`. The action reads `GITHUB_TOKEN` from the workflow. It has no token input. The action reads this configuration from the base branch, so a pull request cannot loosen its own groups. The action fails when the base branch has no configuration file.
 
-On `pull_request`, GitHub runs the workflow file from the pull request. An author can change the `action-review` job or replace it. Enforcing that job requires a workflow file that the pull request cannot edit, such as a trusted workflow file from the base branch.
+On `pull_request`, GitHub runs the workflow file from the pull request. An author can change the workflow job or replace it. Enforcing the `action-review` status requires a workflow file that the pull request cannot edit, such as a trusted workflow file from the base branch.
 
 ```yaml
 bots:
@@ -77,15 +79,17 @@ groups:
 
 ## Workflow
 
-The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without a human approval and without a bot approval.
+The commit status context is `action-review`. That status is the `action-review` check. The status is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. The job succeeds while the status is `pending` or `success`. When the pull request author is a login in `trusted-bots`, the status is `success` without a human approval and without a bot approval.
 
 When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 
-The token needs `contents: read` and `pull-requests: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
+Name the job something other than `action-review`. A concurrency group per pull request with `cancel-in-progress: true` cancels an earlier run of the same pull request.
 
-On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the job for that skip. A failed reviewer request on a same-repo pull request still fails the job.
+The token needs `contents: read`, `pull-requests: write`, and `statuses: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
-An edited review does not run the action. Dismissing a review does, so a cleared approval fails the job again.
+On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the job for that skip. The action cannot post the commit status with that token. A failed reviewer request or a failed status write on a same-repo pull request still fails the job.
+
+An edited review does not run the action. Dismissing a review does, so a cleared approval sets the status to `pending` again.
 
 Pin `caido/action-review` to a commit SHA when you need a fixed build. `@main` tracks the default branch.
 
@@ -105,9 +109,13 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  statuses: write
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
-  action-review:
-    name: action-review
+  review:
+    name: review
     runs-on: ubuntu-24.04
     steps:
       - name: Request reviewers

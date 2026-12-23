@@ -61,6 +61,8 @@ describe("README", () => {
     expect(readme).toContain("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
     expect(readme).toContain("contents: read");
     expect(readme).toContain("pull-requests: write");
+    expect(readme).toContain("statuses: write");
+    expect(readme).toContain("cancel-in-progress: true");
     expect(readme).not.toContain("checks: write");
     expect(readme).toContain("base branch");
     expect(readme).toContain("uses: caido/action-review@main");
@@ -192,6 +194,14 @@ function listen(): Promise<{ url: string; hits: Hit[] }> {
         response.end("{}");
         return;
       }
+      if (
+        request.method === "POST" &&
+        url.pathname.startsWith("/repos/acme/widgets/statuses/")
+      ) {
+        response.statusCode = 201;
+        response.end("{}");
+        return;
+      }
       response.statusCode = 500;
       response.end(JSON.stringify({ message: `unexpected ${url.pathname}` }));
     });
@@ -242,6 +252,14 @@ function servePull(input: {
       response.end("{}");
       return;
     }
+    if (
+      request.method === "POST" &&
+      url.pathname.startsWith("/repos/acme/widgets/statuses/")
+    ) {
+      response.statusCode = 201;
+      response.end("{}");
+      return;
+    }
     response.statusCode = 500;
     response.end("{}");
   });
@@ -258,7 +276,7 @@ function servePull(input: {
 }
 
 describe("GitHub username reviewer requests", () => {
-  it("requests a username with the workflow token and leaves the job result as the check", async () => {
+  it("requests a username with the workflow token and posts a pending commit status", async () => {
     const { url, hits } = await listen();
     const github = createGitHub({
       apiUrl: url,
@@ -289,7 +307,7 @@ groups:
     );
     expect(result).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       requested: ["ann"],
     });
     expect(request).toMatchObject({
@@ -299,7 +317,20 @@ groups:
     expect(request?.body).not.toHaveProperty("team_reviewers");
     expect(hits.every((hit) => !hit.path.includes("dismiss"))).toBe(true);
     expect(hits.every((hit) => !hit.path.includes("check-runs"))).toBe(true);
-    expect(hits.map((hit) => hit.method)).toEqual(["GET", "GET", "POST"]);
+    expect(hits.map((hit) => hit.method)).toEqual([
+      "GET",
+      "GET",
+      "POST",
+      "POST",
+    ]);
+    expect(hits.at(-1)).toMatchObject({
+      path: "/repos/acme/widgets/statuses/abc123",
+      body: {
+        state: "pending",
+        context: "action-review",
+        description: "No code owner has approved the head commit.",
+      },
+    });
   });
 
   it("reads the review configuration from the base branch", async () => {
@@ -453,7 +484,7 @@ groups:
     ]);
     expect(result).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: ["ann"],
     });
@@ -505,7 +536,7 @@ groups:
     expect(pullRequest.fork).toBe(false);
     expect(result).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
   });
@@ -546,6 +577,9 @@ function listenMain(input: {
   readonly configuration?: string | undefined;
   readonly headRepo?: string | null;
   readonly requestStatus?: number;
+  readonly reviews?: readonly unknown[];
+  readonly headSha?: string;
+  readonly statusStatus?: number;
 }): Promise<MainServer> {
   const hits: Hit[] = [];
   const server = createServer((request, response) => {
@@ -572,20 +606,31 @@ function listenMain(input: {
       if (request.method === "GET" && url.pathname === pull) {
         response.end(
           JSON.stringify(
-            pullPayload({
-              number: 1,
-              author: "zed",
-              requested: [],
-              ...(input.headRepo !== undefined
-                ? { headRepo: input.headRepo }
-                : {}),
-            }),
+            {
+              ...pullPayload({
+                number: 1,
+                author: "zed",
+                requested: [],
+                ...(input.headRepo !== undefined
+                  ? { headRepo: input.headRepo }
+                  : {}),
+              }),
+              head: {
+                sha: input.headSha ?? "abc123",
+                repo:
+                  input.headRepo === undefined
+                    ? { full_name: "acme/widgets" }
+                    : input.headRepo === null
+                      ? null
+                      : { full_name: input.headRepo },
+              },
+            },
           ),
         );
         return;
       }
       if (request.method === "GET" && url.pathname === `${pull}/reviews`) {
-        response.end("[]");
+        response.end(JSON.stringify(input.reviews ?? []));
         return;
       }
       if (
@@ -615,6 +660,14 @@ function listenMain(input: {
         response.end("{}");
         return;
       }
+      if (
+        request.method === "POST" &&
+        url.pathname.startsWith("/repos/acme/widgets/statuses/")
+      ) {
+        response.statusCode = input.statusStatus ?? 201;
+        response.end("{}");
+        return;
+      }
       response.statusCode = 500;
       response.end(JSON.stringify({ message: `unexpected ${url.pathname}` }));
     });
@@ -634,11 +687,20 @@ function listenMain(input: {
 async function runMain(
   apiUrl: string,
   configurationPath = ".github/action-review.yml",
+  event: {
+    readonly name?: string;
+    readonly headSha?: string;
+  } = {},
 ): Promise<void> {
   const workspace = mkdtempSync(join(tmpdir(), "action-review-"));
   writeFileSync(
     join(workspace, "event.json"),
-    JSON.stringify({ pull_request: { number: 1 } }),
+    JSON.stringify({
+      pull_request: {
+        number: 1,
+        ...(event.headSha === undefined ? {} : { head: { sha: event.headSha } }),
+      },
+    }),
   );
   mkdirSync(join(workspace, ".github"));
   writeFileSync(
@@ -647,7 +709,7 @@ async function runMain(
   );
   process.env.GITHUB_TOKEN = "workflow-token";
   process.env.GITHUB_REPOSITORY = "acme/widgets";
-  process.env.GITHUB_EVENT_NAME = "pull_request";
+  process.env.GITHUB_EVENT_NAME = event.name ?? "pull_request";
   process.env.GITHUB_EVENT_PATH = join(workspace, "event.json");
   process.env.GITHUB_WORKSPACE = workspace;
   process.env.GITHUB_API_URL = apiUrl;
@@ -681,7 +743,19 @@ describe("base branch configuration and job result", () => {
     expect(request?.body).toEqual({ reviewers: ["ann"] });
     expect(hits.some((hit) => hit.path.includes("contents/"))).toBe(true);
     expect(hits.every((hit) => !hit.path.includes("check-runs"))).toBe(true);
-    expect(process.exitCode).toBe(1);
+    expect(process.exitCode).toBe(0);
+    const status = hits.find(
+      (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
+    );
+    expect(status).toMatchObject({
+      path: "/repos/acme/widgets/statuses/abc123",
+      authorization: "token workflow-token",
+      body: {
+        state: "pending",
+        context: "action-review",
+        description: "No code owner has approved the head commit.",
+      },
+    });
   });
 
   it("fails when configuration-path is not a relative repository path", async () => {
@@ -723,11 +797,12 @@ describe("base branch configuration and job result", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it("skips reviewer requests on a fork pull request and still fails the job", async () => {
+  it("skips reviewer requests on a fork pull request and succeeds when the status write fails", async () => {
     const { url, hits } = await listenMain({
       configuration: BASE_CONFIGURATION,
       headRepo: "forker/widgets",
       requestStatus: 403,
+      statusStatus: 403,
     });
 
     await runMain(url);
@@ -735,8 +810,9 @@ describe("base branch configuration and job result", () => {
     expect(hits.some((hit) => hit.path.endsWith("/requested_reviewers"))).toBe(
       false,
     );
+    expect(hits.some((hit) => hit.path.includes("/statuses/"))).toBe(true);
     expect(hits.every((hit) => !hit.path.includes("check-runs"))).toBe(true);
-    expect(process.exitCode).toBe(1);
+    expect(process.exitCode).toBe(0);
   });
 
   it("fails a same-repo pull request when the reviewer request fails", async () => {
@@ -750,6 +826,83 @@ describe("base branch configuration and job result", () => {
     expect(hits.some((hit) => hit.path.endsWith("/requested_reviewers"))).toBe(
       true,
     );
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("posts a success status on the fetched head commit after the required approvals", async () => {
+    const { url, hits } = await listenMain({
+      configuration: BASE_CONFIGURATION,
+      headSha: "fetched456",
+      reviews: [
+        {
+          user: { login: "dee" },
+          state: "APPROVED",
+          submitted_at: "2026-12-02T00:00:00Z",
+          commit_id: "fetched456",
+        },
+      ],
+    });
+
+    await runMain(url, ".github/action-review.yml", {
+      name: "pull_request_review",
+      headSha: "event999",
+    });
+
+    const status = hits.find(
+      (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
+    );
+    expect(status).toMatchObject({
+      path: "/repos/acme/widgets/statuses/fetched456",
+      body: {
+        state: "success",
+        context: "action-review",
+        description: "A code owner has approved the head commit.",
+      },
+    });
+    expect(hits.every((hit) => !hit.path.includes("event999"))).toBe(true);
+    expect(process.exitCode).toBe(0);
+  });
+
+  it("posts a pending status on a pull_request_review event and succeeds the job", async () => {
+    const { url, hits } = await listenMain({
+      configuration: BASE_CONFIGURATION,
+    });
+
+    await runMain(url, ".github/action-review.yml", {
+      name: "pull_request_review",
+    });
+
+    const status = hits.find(
+      (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
+    );
+    expect(status).toMatchObject({
+      path: "/repos/acme/widgets/statuses/abc123",
+      body: { state: "pending", context: "action-review" },
+    });
+    expect(process.exitCode).toBe(0);
+  });
+
+  it("fails a same-repo pull request when the status write fails", async () => {
+    const { url, hits } = await listenMain({
+      configuration: BASE_CONFIGURATION,
+      statusStatus: 403,
+    });
+
+    await runMain(url);
+
+    expect(hits.some((hit) => hit.path.includes("/statuses/"))).toBe(true);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("does not hide a same-repo status write failure behind fork handling", async () => {
+    const { url } = await listenMain({
+      configuration: BASE_CONFIGURATION,
+      headRepo: "acme/widgets",
+      statusStatus: 403,
+    });
+
+    await runMain(url);
+
     expect(process.exitCode).toBe(1);
   });
 });

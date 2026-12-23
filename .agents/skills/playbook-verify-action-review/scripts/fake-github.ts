@@ -232,6 +232,26 @@ const server = createServer((request, response) => {
           return;
         }
       }
+      const status = url.pathname.match(
+        /^\/repos\/([^/]+)\/([^/]+)\/statuses\/([^/]+)$/,
+      );
+      if (method === "POST" && status !== null) {
+        const sha = status[3];
+        if (sha === undefined || sha !== fixture.sha) {
+          send(response, 404, { message: "commit sha mismatch" });
+          return;
+        }
+        if (fixture.headRepo !== "acme/widgets") {
+          send(response, 403, { message: "Resource not accessible" });
+          return;
+        }
+        if (!isRecord(body)) {
+          send(response, 422, { message: "expected an object" });
+          return;
+        }
+        send(response, 201, { state: body.state, context: body.context });
+        return;
+      }
       const contents = url.pathname.match(
         /^\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/,
       );

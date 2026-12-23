@@ -74,6 +74,9 @@ function buildHistory(initial: PullRequest) {
   let current = initial;
   const requestCalls: Login[][] = [];
   const github: GitHub = {
+    async createCommitStatus() {
+      return undefined;
+    },
     async requestReviewers({ reviewers }) {
       requestCalls.push([...reviewers]);
       const requestedReviewers = [...current.requestedReviewers];
@@ -121,7 +124,7 @@ describe("trusted bots", () => {
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [parseLogin("ann")],
     });
@@ -153,7 +156,7 @@ groups:
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [parseLogin("ann")],
     });
@@ -209,7 +212,7 @@ groups:
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [parseLogin("ann")],
     });
@@ -229,7 +232,7 @@ groups:
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [parseLogin("ann")],
     });
@@ -280,6 +283,9 @@ groups:
       configurationText: trustedConfiguration,
       pullRequest: buildPullRequest({ authorLogin: "renovate[bot]" }),
       github: {
+        async createCommitStatus() {
+          return undefined;
+        },
         async requestReviewers() {
           throw new Error("A trusted-bot author must not request reviewers.");
         },
@@ -313,9 +319,9 @@ describe("README", () => {
     expect(readme).toContain("renovate[bot]");
     expect(readme).toContain("trusted bot");
     expect(readme).toContain(
-      "When the pull request author is a trusted bot, the `action-review` job passes on every head commit of that pull request, including commits that another account pushes later.",
+      "When the pull request author is a trusted bot, the `action-review` status is `success` on every head commit of that pull request, including commits that another account pushes later.",
     );
-    expect(readme).toContain("The job does not check who pushed a commit.");
+    expect(readme).toContain("The action does not check who pushed a commit.");
     expect(readme).toContain(
       "Repositories that need approval of later commits must enforce it with branch protection or rulesets.",
     );

@@ -77,29 +77,26 @@ export type PullRequest = {
   readonly reviews: readonly SubmittedReview[];
 };
 
-export type CheckConclusion = "success" | "failure";
+export type CheckConclusion = "success" | "pending";
 
 export type GitHub = {
   requestReviewers(input: {
     readonly reviewers: readonly Login[];
+  }): Promise<void>;
+  createCommitStatus(input: {
+    readonly sha: string;
+    readonly state: CheckConclusion;
+    readonly description: string;
   }): Promise<void>;
 };
 
 export type RunResult =
   | {
       readonly kind: "completed";
-      readonly conclusion: "success";
+      readonly conclusion: CheckConclusion;
       readonly summary: string;
       readonly requested: readonly Login[];
       readonly chain: readonly string[];
-    }
-  | {
-      readonly kind: "completed";
-      readonly conclusion: "failure";
-      readonly summary: string;
-      readonly requested: readonly Login[];
-      readonly chain: readonly string[];
-      readonly failingStep: string;
     }
   | {
       readonly kind: "error";

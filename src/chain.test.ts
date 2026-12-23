@@ -73,6 +73,9 @@ function buildPullRequest(
 
 function buildGitHub(): GitHub {
   return {
+    async createCommitStatus() {
+      return undefined;
+    },
     async requestReviewers() {
       return undefined;
     },
@@ -118,18 +121,7 @@ describe("review chain logs", () => {
       "No code owner has approved the head commit.",
       "Requested ann.",
     ]);
-    expect(collected.failures).toEqual([
-      [
-        "The pull request is ready for review.",
-        "The pull request is not a fork.",
-        "Head commit: abc123",
-        "Required bot coderabbitai[bot]: has not approved the head commit.",
-        "Priority 1 reviewers: ann has not approved the head commit; bob has not approved the head commit. Selected reviewer: ann.",
-        "Priority 2 reviewers: dee has not approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
-        "Author fallback: none.",
-        "Failing step: No code owner has approved the head commit. coderabbitai[bot] has not approved the head commit.",
-      ].join("\n"),
-    ]);
+    expect(collected.failures).toEqual([]);
   });
 
   it("logs a passing chain without a failing step", async () => {
@@ -230,13 +222,10 @@ describe("review chain logs", () => {
     expect(collected.notes).toContain(
       "Required bot coderabbitai[bot]: has not approved the head commit.",
     );
-    expect(collected.failures[0]).toContain(
-      "Failing step: coderabbitai[bot] has not approved the head commit.",
+    expect(collected.notes).toContain(
+      "coderabbitai[bot] has not approved the head commit.",
     );
-    expect(collected.failures[0]).toContain("Head commit: abc123");
-    expect(collected.failures[0]).toContain(
-      "Priority 2 reviewers: dee approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
-    );
+    expect(collected.failures).toEqual([]);
   });
 
   it("logs a later group's head approval before that stage is requested", async () => {
@@ -262,9 +251,7 @@ describe("review chain logs", () => {
     expect(collected.notes).toContain(
       "Priority 2 reviewers: dee approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
     );
-    expect(collected.failures[0]).toContain(
-      "Failing step: coderabbitai[bot] has not approved the head commit.",
-    );
+    expect(collected.failures).toEqual([]);
   });
 
   it("logs author fallback and names that group when it has not approved", async () => {
@@ -292,9 +279,10 @@ groups:
     expect(collected.notes).toContain(
       "Author fallback: priority 1 reviewers ann has not approved the head commit.",
     );
-    expect(collected.failures[0]).toContain(
-      "Failing step: The next lower-priority group has not approved the head commit.",
+    expect(collected.notes).toContain(
+      "The next lower-priority group has not approved the head commit.",
     );
+    expect(collected.failures).toEqual([]);
   });
 
   it("includes the review chain when a stage has no eligible reviewer", async () => {

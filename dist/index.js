@@ -21301,6 +21301,20 @@ function createGitHub(input) {
 			} catch (caught) {
 				throw explain(caught, "POST", `repos/${owner}/${repo}/pulls/${pullNumber}/requested_reviewers`);
 			}
+		},
+		async createCommitStatus(query) {
+			try {
+				await octokit.rest.repos.createCommitStatus({
+					owner,
+					repo,
+					sha: query.sha,
+					state: query.state,
+					context: "action-review",
+					description: query.description
+				});
+			} catch (caught) {
+				throw explain(caught, "POST", `repos/${owner}/${repo}/statuses/${query.sha}`);
+			}
 		}
 	};
 }
@@ -28185,7 +28199,7 @@ function buildConclusion(input) {
 	});
 	if (input.config.groups.length === 0) {
 		if (missingBots.length > 0) return {
-			conclusion: "failure",
+			conclusion: "pending",
 			summary: buildBotFailureSummary(missingBots)
 		};
 		if (input.config.bots.length > 0) return {
@@ -28208,7 +28222,7 @@ function buildConclusion(input) {
 		};
 	}
 	if (soloAuthor) return {
-		conclusion: "failure",
+		conclusion: "pending",
 		summary: buildBotFailureSummary(missingBots)
 	};
 	if (humanApproved && missingBots.length === 0) {
@@ -28230,23 +28244,30 @@ function buildConclusion(input) {
 		};
 	}
 	if (!humanApproved) return {
-		conclusion: "failure",
+		conclusion: "pending",
 		summary: fallback ? FALLBACK_FAILURE_SUMMARY : FAILURE_SUMMARY
 	};
 	return {
-		conclusion: "failure",
+		conclusion: "pending",
 		summary: buildBotFailureSummary(missingBots)
 	};
 }
-function buildFailingStep(input) {
-	const missingBots = getMissingBots(input);
-	if (input.config.groups.length === 0) return input.summary;
-	if (isSoloAuthor({
-		config: input.config,
-		authorLogin: input.pullRequest.authorLogin
-	})) return input.summary;
-	if (!isHumanApproved(input) && missingBots.length > 0) return `${input.summary} ${buildBotFailureSummary(missingBots)}`;
-	return input.summary;
+async function createReviewStatus(input) {
+	try {
+		await input.github.createCommitStatus({
+			sha: input.pullRequest.headSha,
+			state: input.state,
+			description: input.description
+		});
+		return;
+	} catch (caught) {
+		if (input.pullRequest.fork) return void 0;
+		return {
+			kind: "error",
+			message: caught instanceof Error ? caught.message : "The commit status write failed.",
+			chain: input.chain
+		};
+	}
 }
 async function run(input) {
 	const pullRequestLines = buildPullRequestChainLines(input.pullRequest);
@@ -28278,13 +28299,23 @@ async function run(input) {
 			config: parsed.config,
 			pullRequest: input.pullRequest
 		});
-		if (check.conclusion === "success") return {
-			kind: "completed",
-			conclusion: "success",
-			summary: check.summary,
-			requested: [],
-			chain
-		};
+		if (check.conclusion === "success") {
+			const statusError = await createReviewStatus({
+				github: input.github,
+				pullRequest: input.pullRequest,
+				state: "success",
+				description: check.summary,
+				chain
+			});
+			if (statusError !== void 0) return statusError;
+			return {
+				kind: "completed",
+				conclusion: "success",
+				summary: check.summary,
+				requested: [],
+				chain
+			};
+		}
 		return {
 			...planned,
 			chain
@@ -28304,24 +28335,20 @@ async function run(input) {
 		config: parsed.config,
 		pullRequest: input.pullRequest
 	});
-	if (outcome.conclusion === "success") return {
+	const statusError = await createReviewStatus({
+		github: input.github,
+		pullRequest: input.pullRequest,
+		state: outcome.conclusion,
+		description: outcome.summary,
+		chain
+	});
+	if (statusError !== void 0) return statusError;
+	return {
 		kind: "completed",
-		conclusion: "success",
+		conclusion: outcome.conclusion,
 		summary: outcome.summary,
 		requested,
 		chain
-	};
-	return {
-		kind: "completed",
-		conclusion: "failure",
-		summary: outcome.summary,
-		requested,
-		chain,
-		failingStep: buildFailingStep({
-			config: parsed.config,
-			pullRequest: input.pullRequest,
-			summary: outcome.summary
-		})
 	};
 }
 function reportRun(result, report) {
@@ -28335,10 +28362,6 @@ function reportRun(result, report) {
 	}
 	report.note(result.summary);
 	for (const login of result.requested) report.note(`Requested ${login}.`);
-	if (result.conclusion === "failure") report.fail(buildFailureOutput({
-		chain: result.chain,
-		failingStep: result.failingStep
-	}));
 }
 
 // src/main.ts
