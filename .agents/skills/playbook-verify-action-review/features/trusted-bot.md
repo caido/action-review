@@ -60,8 +60,12 @@ cp "${SKILL}/fixtures/author-renovate.json" "${EVIDENCE}/fixture.json"
   --label "trusted-author"
 test "$(cat "${EVIDENCE}/trusted-bot/trusted-author.exit")" = "0"
 grep -F -q "The pull request author is a trusted bot." "${EVIDENCE}/trusted-bot/trusted-author.stdout"
-! grep -F -q "Selected reviewer:" "${EVIDENCE}/trusted-bot/trusted-author.stdout"
-! grep -F -q "Required bot" "${EVIDENCE}/trusted-bot/trusted-author.stdout"
+if grep -F -q "Selected reviewer:" "${EVIDENCE}/trusted-bot/trusted-author.stdout"; then
+  exit 1
+fi
+if grep -F -q "Required bot" "${EVIDENCE}/trusted-bot/trusted-author.stdout"; then
+  exit 1
+fi
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/trusted-bot.json"
 ```
 
