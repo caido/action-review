@@ -6,6 +6,7 @@ import {
   isTrustedBotAuthor,
 } from "./approval.js";
 import {
+  TRUSTED_BOT_SUCCESS_SUMMARY,
   type AccountLogin,
   type Config,
   type Group,
@@ -104,7 +105,7 @@ export function buildReviewChainLines(input: {
       authorLogin: input.pullRequest.authorLogin,
     })
   ) {
-    lines.push("The pull request author is a trusted bot.");
+    lines.push(TRUSTED_BOT_SUCCESS_SUMMARY);
     return lines;
   }
   if (input.config.bots.length === 0) {
