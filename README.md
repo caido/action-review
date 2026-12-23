@@ -1,6 +1,6 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without those approvals.
+action-review requests a pull request's reviewers one stage at a time. The `action-review` job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without a human approval and without a bot approval.
 
 When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 
@@ -13,7 +13,7 @@ When the pull request author is the only configured username, or when `groups` i
 5. The `action-review` job passes when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
 6. When the author is the only configured username, the job passes after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
 7. Set `groups` to an empty list when every pull request needs only bot approval. The action requests no username. The job fails until every bot in `bots` approves the head commit, unless the author is a trusted bot. When `bots` is also empty, the job passes.
-8. When the pull request author is a login in `trusted-bots`, the action requests no username. The job passes without a human approval and without a review from a bot in `bots`.
+8. When the pull request author is a login in `trusted-bots`, the action requests no username. The job passes without a human approval and without a bot approval.
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
@@ -27,7 +27,7 @@ Each reviewer has a GitHub username in `login`. A username is not a team or a bo
 
 `bots` is an optional list of bot logins, such as `coderabbitai[bot]`. Each bot login appears once. A comment is not an `APPROVED` review, and a skipped, errored, or rate-limited bot run is not one either. An approval on an earlier commit does not pass the check. The action runs again on every push.
 
-`trusted-bots` is an optional list of bot logins, such as `renovate[bot]`. Each bot login appears once. An unset list and an empty list both trust no author. A pull request opened by a login in `trusted-bots` requests no username. The `action-review` job passes on that pull request without a human approval and without an approval from a bot in `bots`.
+`trusted-bots` is an optional list of bot logins, such as `renovate[bot]`. Each bot login appears once. An unset list and an empty list both trust no author. A pull request opened by a login in `trusted-bots` requests no username. The `action-review` job passes on that pull request without a human approval and without a bot approval.
 
 When the pull request author is a trusted bot, the `action-review` job passes on every head commit of that pull request, including commits that another account pushes later. The job does not check who pushed a commit. Repositories that need approval of later commits must enforce it with branch protection or rulesets.
 
@@ -77,7 +77,7 @@ groups:
 
 ## Workflow
 
-The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without those approvals.
+The job is named `action-review`. That job result is the only `action-review` check. The job fails until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. When the pull request author is a login in `trusted-bots`, the job passes without a human approval and without a bot approval.
 
 When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 
