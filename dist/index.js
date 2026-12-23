@@ -21310,7 +21310,7 @@ function createGitHub(input) {
 					sha: query.sha,
 					state: query.state,
 					context: "action-review",
-					description: query.description
+					description: query.description.slice(0, 140)
 				});
 			} catch (caught) {
 				throw explain(caught, "POST", `repos/${owner}/${repo}/statuses/${query.sha}`);
@@ -28252,16 +28252,16 @@ function buildConclusion(input) {
 		summary: buildBotFailureSummary(missingBots)
 	};
 }
-async function createReviewStatus(input) {
+async function createHeadCommitStatus(input) {
 	try {
 		await input.github.createCommitStatus({
 			sha: input.pullRequest.headSha,
 			state: input.state,
 			description: input.description
 		});
-		return;
+		return { kind: "posted" };
 	} catch (caught) {
-		if (input.pullRequest.fork) return void 0;
+		if (input.pullRequest.fork) return { kind: "ignored" };
 		return {
 			kind: "error",
 			message: caught instanceof Error ? caught.message : "The commit status write failed.",
@@ -28300,14 +28300,14 @@ async function run(input) {
 			pullRequest: input.pullRequest
 		});
 		if (check.conclusion === "success") {
-			const statusError = await createReviewStatus({
+			const statusWrite = await createHeadCommitStatus({
 				github: input.github,
 				pullRequest: input.pullRequest,
 				state: "success",
 				description: check.summary,
 				chain
 			});
-			if (statusError !== void 0) return statusError;
+			if (statusWrite.kind === "error") return statusWrite;
 			return {
 				kind: "completed",
 				conclusion: "success",
@@ -28335,14 +28335,14 @@ async function run(input) {
 		config: parsed.config,
 		pullRequest: input.pullRequest
 	});
-	const statusError = await createReviewStatus({
+	const statusWrite = await createHeadCommitStatus({
 		github: input.github,
 		pullRequest: input.pullRequest,
 		state: outcome.conclusion,
 		description: outcome.summary,
 		chain
 	});
-	if (statusError !== void 0) return statusError;
+	if (statusWrite.kind === "error") return statusWrite;
 	return {
 		kind: "completed",
 		conclusion: outcome.conclusion,

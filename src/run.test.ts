@@ -63,9 +63,14 @@ function createPullRequest(
 function createHistory(initial: PullRequest) {
   let current = initial;
   const requestCalls: Login[][] = [];
+  const statusCalls: {
+    readonly sha: string;
+    readonly state: "pending" | "success";
+    readonly description: string;
+  }[] = [];
   const github: GitHub = {
-    async createCommitStatus() {
-      return undefined;
+    async createCommitStatus(input) {
+      statusCalls.push(input);
     },
     async requestReviewers({ reviewers }) {
       requestCalls.push([...reviewers]);
@@ -84,6 +89,7 @@ function createHistory(initial: PullRequest) {
   return {
     github,
     requestCalls,
+    statusCalls,
     pullRequest: () => current,
     setDraft(draft: boolean) {
       current = { ...current, draft };
@@ -174,6 +180,13 @@ describe("staged reviewer requests", () => {
     const waiting = await requestCurrentStage(history);
     reportRun(waiting, report);
     expect(waiting).toMatchObject({ conclusion: "pending" });
+    expect(history.statusCalls).toEqual([
+      {
+        sha: "abc123",
+        state: "pending",
+        description: "No code owner has approved the head commit.",
+      },
+    ]);
     expect(failures).toEqual([]);
 
     history.addReview({
@@ -208,6 +221,11 @@ describe("staged reviewer requests", () => {
       conclusion: "success",
       summary: "A code owner has approved the head commit.",
       requested: [],
+    });
+    expect(history.statusCalls.at(-1)).toEqual({
+      sha: "abc123",
+      state: "success",
+      description: "A code owner has approved the head commit.",
     });
     expect(afterApproval).toEqual([]);
   });

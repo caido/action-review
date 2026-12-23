@@ -79,7 +79,7 @@ groups:
 
 ## Workflow
 
-The commit status context is `action-review`. That status is the `action-review` check. The status is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. The job succeeds while the status is `pending` or `success`. When the pull request author is a login in `trusted-bots`, the status is `success` without a human approval and without a bot approval.
+The commit status context is `action-review`. The status is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. The job succeeds while the status is `pending` or `success`. When the pull request author is a login in `trusted-bots`, the status is `success` without a human approval and without a bot approval.
 
 When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 

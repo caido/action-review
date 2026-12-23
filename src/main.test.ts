@@ -541,6 +541,32 @@ groups:
     });
   });
 
+  it("truncates a commit status description to 140 characters", async () => {
+    const { url, hits } = await listen();
+    const github = createGitHub({
+      apiUrl: url,
+      token: "workflow-token",
+      owner: "acme",
+      repo: "widgets",
+      number: 1,
+    });
+
+    await github.createCommitStatus({
+      sha: "abc123",
+      state: "pending",
+      description: "x".repeat(141),
+    });
+
+    expect(hits.at(-1)).toMatchObject({
+      path: "/repos/acme/widgets/statuses/abc123",
+      body: {
+        state: "pending",
+        context: "action-review",
+        description: "x".repeat(140),
+      },
+    });
+  });
+
   it("rejects a review that omits commit_id", async () => {
     const url = await servePull({
       number: 1,

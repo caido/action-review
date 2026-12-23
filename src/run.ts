@@ -217,22 +217,31 @@ function buildConclusion(input: {
   };
 }
 
-async function createReviewStatus(input: {
+type CommitStatusWrite =
+  | { readonly kind: "posted" }
+  | { readonly kind: "ignored" }
+  | {
+      readonly kind: "error";
+      readonly message: string;
+      readonly chain: readonly string[];
+    };
+
+async function createHeadCommitStatus(input: {
   readonly github: GitHub;
   readonly pullRequest: PullRequest;
   readonly state: CheckConclusion;
   readonly description: string;
   readonly chain: readonly string[];
-}): Promise<RunResult | undefined> {
+}): Promise<CommitStatusWrite> {
   try {
     await input.github.createCommitStatus({
       sha: input.pullRequest.headSha,
       state: input.state,
       description: input.description,
     });
-    return undefined;
+    return { kind: "posted" };
   } catch (caught: unknown) {
-    if (input.pullRequest.fork) return undefined;
+    if (input.pullRequest.fork) return { kind: "ignored" };
     const message =
       caught instanceof Error
         ? caught.message
@@ -282,14 +291,14 @@ export async function run(input: {
       pullRequest: input.pullRequest,
     });
     if (check.conclusion === "success") {
-      const statusError = await createReviewStatus({
+      const statusWrite = await createHeadCommitStatus({
         github: input.github,
         pullRequest: input.pullRequest,
         state: "success",
         description: check.summary,
         chain,
       });
-      if (statusError !== undefined) return statusError;
+      if (statusWrite.kind === "error") return statusWrite;
       return {
         kind: "completed",
         conclusion: "success",
@@ -319,14 +328,14 @@ export async function run(input: {
     config: parsed.config,
     pullRequest: input.pullRequest,
   });
-  const statusError = await createReviewStatus({
+  const statusWrite = await createHeadCommitStatus({
     github: input.github,
     pullRequest: input.pullRequest,
     state: outcome.conclusion,
     description: outcome.summary,
     chain,
   });
-  if (statusError !== undefined) return statusError;
+  if (statusWrite.kind === "error") return statusWrite;
   return {
     kind: "completed",
     conclusion: outcome.conclusion,

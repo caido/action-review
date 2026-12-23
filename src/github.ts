@@ -276,7 +276,7 @@ export function createGitHub(input: {
           sha: query.sha,
           state: query.state,
           context: "action-review",
-          description: query.description,
+          description: query.description.slice(0, 140),
         });
       } catch (caught: unknown) {
         throw explain(
