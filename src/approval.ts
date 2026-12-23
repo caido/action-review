@@ -1,5 +1,6 @@
 import {
   type AccountLogin,
+  type CommitSha,
   type Config,
   type Group,
   type Login,
@@ -12,7 +13,7 @@ import {
 export function isApproved(input: {
   readonly reviews: readonly SubmittedReview[];
   readonly login: AccountLogin;
-  readonly headSha: string;
+  readonly headSha: CommitSha;
 }): boolean {
   const matching = input.reviews.flatMap((review, index) =>
     sameLogin(review.login, input.login) ? [{ review, index }] : [],

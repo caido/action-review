@@ -1,12 +1,12 @@
 # Pass the code owner check
 
-The `action-review` commit status stays `pending` until a code owner approves the head commit. The workflow job succeeds while that status is `pending` or `success`.
+The `action-review` commit status stays `pending` until a code owner approves the head commit. The workflow job succeeds while that `action-review` commit status is `pending` or `success`.
 
 ## Sub-features
 
-- `waiting` posts a `pending` status while `dee` is requested and has not approved.
-- `approved` posts a `success` status after `dee` approves the head commit and does not request another username.
-- `stale` posts a `pending` status when `dee` approved an earlier commit.
+- `waiting` posts a `pending` `action-review` commit status while `dee` is requested and has not approved.
+- `approved` posts a `success` `action-review` commit status after `dee` approves the head commit and does not request another username.
+- `stale` posts a `pending` `action-review` commit status when `dee` approved an earlier commit.
 
 ## How to get to it (user POV)
 
@@ -86,5 +86,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 
 ## Gotchas
 
-- A waiting status still exits 0. Assert the request log for the `pending` commit status.
-- A success check has no `Requested` line. Assert the exit code and the request log.
+- A waiting `action-review` commit status still exits 0. Assert the request log for the `pending` `action-review` commit status.
+- A `success` `action-review` commit status has no `Requested` line. Assert the exit code and the request log.

@@ -1,3 +1,16 @@
+export type CommitSha = string & { readonly __brand: "CommitSha" };
+
+export function isCommitSha(input: string): input is CommitSha {
+  return input.length > 0;
+}
+
+export function parseCommitSha(input: string): CommitSha {
+  if (!isCommitSha(input)) {
+    throw new Error(`Not a commit SHA: ${input}`);
+  }
+  return input;
+}
+
 export type AccountLogin = string & { readonly __brand: "AccountLogin" };
 export type Login = AccountLogin & { readonly __human: "Login" };
 
@@ -63,15 +76,15 @@ export type SubmittedReview = {
   readonly login: AccountLogin;
   readonly state: ReviewState;
   readonly submittedAt: string;
-  readonly commitId: string | null;
+  readonly commitId: CommitSha | null;
 };
 
 export type PullRequest = {
   readonly number: number;
   readonly draft: boolean;
   readonly authorLogin: AccountLogin;
-  readonly headSha: string;
-  readonly baseSha: string;
+  readonly headSha: CommitSha;
+  readonly baseSha: CommitSha;
   readonly fork: boolean;
   readonly requestedReviewers: readonly AccountLogin[];
   readonly reviews: readonly SubmittedReview[];
@@ -84,7 +97,7 @@ export type GitHub = {
     readonly reviewers: readonly Login[];
   }): Promise<void>;
   createCommitStatus(input: {
-    readonly sha: string;
+    readonly sha: CommitSha;
     readonly state: CommitStatusState;
     readonly description: string;
   }): Promise<void>;

@@ -9,6 +9,7 @@ import {
   type SubmittedReview,
   isAccountLogin,
   isLogin,
+  parseCommitSha,
   sameLogin,
 } from "./domain.js";
 import { reportRun, run } from "./run.js";
@@ -52,8 +53,8 @@ function createPullRequest(
     number: input.number ?? 1,
     draft: input.draft ?? false,
     authorLogin: accountLogin(input.authorLogin ?? "zed"),
-    headSha: input.headSha ?? "abc123",
-    baseSha: input.baseSha ?? "base123",
+    headSha: parseCommitSha(input.headSha ?? "abc123"),
+    baseSha: parseCommitSha(input.baseSha ?? "base123"),
     fork: input.fork ?? false,
     requestedReviewers: (input.requestedReviewers ?? []).map(accountLogin),
     reviews: input.reviews ?? [],
@@ -100,7 +101,7 @@ function createHistory(initial: PullRequest) {
       current = { ...current, reviews: [...current.reviews, review] };
     },
     setHead(headSha: string) {
-      current = { ...current, headSha };
+      current = { ...current, headSha: parseCommitSha(headSha) };
     },
   };
 }
@@ -150,7 +151,7 @@ describe("staged reviewer requests", () => {
       login: login("bob"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const advanced = await requestCurrentStage(history);
 
@@ -189,7 +190,7 @@ describe("staged reviewer requests", () => {
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const ownersRequested = await requestCurrentStage(history);
     reportRun(ownersRequested, report);
@@ -200,7 +201,7 @@ describe("staged reviewer requests", () => {
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await requestCurrentStage(history);
     const afterApproval: string[] = [];
@@ -296,7 +297,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const second = await run({
       configurationText: text,
@@ -314,13 +315,13 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: login("ann"),
       state: "COMMENTED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await requestCurrentStage(history);
@@ -340,13 +341,13 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: login("ann"),
       state: "CHANGES_REQUESTED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     await requestCurrentStage(history);
@@ -360,7 +361,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await requestCurrentStage(history);
@@ -378,7 +379,7 @@ groups:
       login: login("ann"),
       state: "DISMISSED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     await requestCurrentStage(history);
@@ -392,7 +393,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const text = `
 groups:
@@ -524,7 +525,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -556,7 +557,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const approved = await run({
@@ -595,13 +596,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "def456",
+      commitId: parseCommitSha("def456"),
     });
     history.addReview({
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await run({
@@ -628,13 +629,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: login("dee"),
       state: "CHANGES_REQUESTED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await run({
@@ -665,7 +666,7 @@ groups:
           login: accountLogin("coderabbitai[bot]"),
           state: "COMMENTED",
           submittedAt: "2026-12-02T00:00:00Z",
-          commitId: "abc123",
+          commitId: parseCommitSha("abc123"),
         },
       ],
       [
@@ -673,7 +674,7 @@ groups:
           login: accountLogin("coderabbitai[bot]"),
           state: "APPROVED",
           submittedAt: "2026-12-02T00:00:00Z",
-          commitId: "old123",
+          commitId: parseCommitSha("old123"),
         },
       ],
     ];
@@ -685,7 +686,7 @@ groups:
           login: login("dee"),
           state: "APPROVED",
           submittedAt: "2026-12-01T00:00:00Z",
-          commitId: "abc123",
+          commitId: parseCommitSha("abc123"),
         });
         return run({
           configurationText: text,
@@ -732,13 +733,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const oneMissing = await run({
@@ -750,7 +751,7 @@ groups:
       login: accountLogin("dependabot[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -787,7 +788,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const lower = await run({
       configurationText: text,
@@ -798,7 +799,7 @@ groups:
       login: login("cie"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     const stale = await run({
       configurationText: text,
@@ -809,7 +810,7 @@ groups:
       login: login("cie"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -853,7 +854,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const lower = await run({
       configurationText: text,
@@ -864,7 +865,7 @@ groups:
       login: login("eve"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -898,13 +899,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     history.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const stale = await run({
       configurationText: text,
@@ -915,7 +916,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -953,13 +954,13 @@ groups:
       login: login("Corb3nik"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const own = await run({
       configurationText: text,
@@ -970,7 +971,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -1062,7 +1063,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await requestCurrentStage(history);
 
@@ -1098,7 +1099,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await requestCurrentStage(history);
@@ -1126,7 +1127,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const botOnly = await run({
@@ -1138,7 +1139,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const both = await run({
       configurationText: text,
@@ -1178,7 +1179,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     const stale = await run({
       configurationText: text,
@@ -1189,7 +1190,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -1235,7 +1236,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const botOnly = await run({
       configurationText: text,
@@ -1246,7 +1247,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -1315,7 +1316,7 @@ groups: []
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     const stale = await run({
       configurationText: text,
@@ -1326,13 +1327,13 @@ groups: []
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     botHistory.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const humanApproved = await run({
       configurationText: text,

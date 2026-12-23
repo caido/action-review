@@ -1,12 +1,12 @@
 # Pass when the author is the only configured username
 
-When the pull request author is the only configured username, the `action-review` status requires only the configured bots on the head commit. The status is `success` after every configured bot approves that commit.
+When the pull request author is the only configured username, the `action-review` commit status requires only the configured bots on the head commit. The `action-review` commit status is `success` after every configured bot approves that commit.
 
 ## Sub-features
 
-- `waiting` posts a `pending` status when `dee` is the author and `coderabbitai[bot]` has not approved the head commit.
-- `bot-approved` posts a `success` status after `coderabbitai[bot]` approves the head commit on that author-only pull request.
-- `other-author` still posts a `pending` status when `zed` opens the pull request and only the bot has approved.
+- `waiting` posts a `pending` `action-review` commit status when `dee` is the author and `coderabbitai[bot]` has not approved the head commit.
+- `bot-approved` posts a `success` `action-review` commit status after `coderabbitai[bot]` approves the head commit on that author-only pull request.
+- `other-author` still posts a `pending` `action-review` commit status when `zed` opens the pull request and only the bot has approved.
 
 ## How to get to it (user POV)
 
@@ -105,5 +105,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ## Gotchas
 
 - The default Launch configuration lists more than one human. This recipe starts the stand-in with `fixtures/action-review-solo.yml`.
-- A waiting status still exits 0. Assert the request log for the `pending` commit status.
+- A waiting `action-review` commit status still exits 0. Assert the request log for the `pending` `action-review` commit status.
 - After this recipe, run Cleanup and Launch before a recipe that expects the default configuration.

@@ -1,12 +1,12 @@
 # Pass a trusted-bot author
 
-When the pull request author is a login in `trusted-bots`, the action requests no username. The `action-review` status is `success` without a human approval and without a bot approval. Any other author keeps the existing reviewer request and approval requirements.
+When the pull request author is a login in `trusted-bots`, the action requests no username. The `action-review` commit status is `success` without a human approval and without a bot approval. Any other author keeps the existing reviewer request and approval requirements.
 
 ## Sub-features
 
-- `trusted-author` posts a `success` status when `renovate[bot]` opens the pull request and no reviewer has approved.
-- `other-author` still requests `ann` and posts a `pending` status when `zed` opens the pull request under the same configuration.
-- `untrusted-bot` still requests `ann` and posts a `pending` status when `renovate[bot]` opens the pull request and `trusted-bots` is unset.
+- `trusted-author` posts a `success` `action-review` commit status when `renovate[bot]` opens the pull request and no reviewer has approved.
+- `other-author` still requests `ann` and posts a `pending` `action-review` commit status when `zed` opens the pull request under the same configuration.
+- `untrusted-bot` still requests `ann` and posts a `pending` `action-review` commit status when `renovate[bot]` opens the pull request and `trusted-bots` is unset.
 
 ## How to get to it (user POV)
 
@@ -125,5 +125,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ## Gotchas
 
 - The default Launch configuration lists no `trusted-bots`. This recipe starts the stand-in with `fixtures/action-review-trusted.yml`.
-- A waiting status still exits 0 for any author who is not a trusted bot. Assert the request log for the `pending` commit status.
+- A waiting `action-review` commit status still exits 0 for any author who is not a trusted bot. Assert the request log for the `pending` `action-review` commit status.
 - After this recipe, run Cleanup and Launch before a recipe that expects the default configuration.

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
+import { parseCommitSha } from "./domain.js";
 import { createGitHub } from "./github.js";
 import { DEFAULT_CONFIGURATION_PATH, main } from "./main.js";
 import { isRecord } from "./record.js";
@@ -425,7 +426,7 @@ groups:
         login: "ann",
         state: "APPROVED",
         submittedAt: "2026-12-02T00:00:00Z",
-        commitId: "abc123",
+        commitId: parseCommitSha("abc123"),
       },
     ]);
     expect(hits.map((hit) => hit.path)).toEqual([
@@ -479,7 +480,7 @@ groups:
         login: "coderabbitai[bot]",
         state: "APPROVED",
         submittedAt: "2026-12-03T00:00:00Z",
-        commitId: "def456",
+        commitId: parseCommitSha("def456"),
       },
     ]);
     expect(result).toMatchObject({
@@ -552,7 +553,7 @@ groups:
     });
 
     await github.createCommitStatus({
-      sha: "abc123",
+      sha: parseCommitSha("abc123"),
       state: "pending",
       description: "x".repeat(141),
     });

@@ -1,11 +1,11 @@
 # Skip fork reviewer requests
 
-A fork pull request skips reviewer requests. The action still tries to post the `action-review` commit status. The read-only token cannot write that status, and the job succeeds for that skip.
+A fork pull request skips reviewer requests. The action still tries to post the `action-review` commit status. The read-only token cannot write that `action-review` commit status, and the workflow job succeeds for that skip.
 
 ## Sub-features
 
-- `fork-waiting` skips the reviewer request, tries to post a `pending` status, and exits 0 while no code owner has approved.
-- `fork-approved` skips the reviewer request, tries to post a `success` status, and exits 0 after `dee` approves the head commit.
+- `fork-waiting` skips the reviewer request, tries to post a `pending` `action-review` commit status, and exits 0 while no code owner has approved.
+- `fork-approved` skips the reviewer request, tries to post a `success` `action-review` commit status, and exits 0 after `dee` approves the head commit.
 
 ## How to get to it (user POV)
 
@@ -66,5 +66,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 
 ## Gotchas
 
-- The stand-in returns 403 for a reviewer request and a status write on a fork fixture. A skipped reviewer request and a tolerated status write keep the job from failing for those 403 responses.
-- A waiting fork still exits 0. Assert the request log for the status write attempt.
+- The stand-in returns 403 for a reviewer request and an `action-review` commit status write on a fork fixture. A skipped reviewer request and a tolerated `action-review` commit status write keep the workflow job from failing for those 403 responses.
+- A waiting fork still exits 0. Assert the request log for the `action-review` commit status write attempt.

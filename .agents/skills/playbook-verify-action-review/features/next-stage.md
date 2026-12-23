@@ -5,7 +5,7 @@ After the requested reviewer approves, the action requests one username from the
 ## Sub-features
 
 - `next-dee` requests `dee` for pull request 1 after `ann` approves.
-- `still-pending` leaves the `action-review` status `pending`.
+- `still-pending` leaves the `action-review` commit status `pending`.
 
 ## How to get to it (user POV)
 
@@ -45,5 +45,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 
 ## Gotchas
 
-- An approval from `ann` does not set the status to `success`. `dee` and `eve` are the code owners.
+- An approval from `ann` does not set the `action-review` commit status to `success`. `dee` and `eve` are the code owners.
 - Copy `ann-approved.json` after any earlier request. The stand-in keeps names it already appended to the fixture.

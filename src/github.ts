@@ -2,10 +2,12 @@ import { getOctokit } from "@actions/github";
 
 import {
   type AccountLogin,
+  type CommitSha,
   type GitHub,
   type PullRequest,
   type SubmittedReview,
   isAccountLogin,
+  isCommitSha,
   isReviewState,
 } from "./domain.js";
 import { isRecord } from "./record.js";
@@ -20,9 +22,9 @@ function parseLogin(value: unknown, label: string): AccountLogin {
   return value;
 }
 
-function parseCommitId(value: unknown): string | null {
+function parseCommitId(value: unknown): CommitSha | null {
   if (value === null) return null;
-  if (typeof value === "string" && value.length > 0) return value;
+  if (typeof value === "string" && isCommitSha(value)) return value;
   throw new Error("A review is missing commit_id.");
 }
 
@@ -63,8 +65,8 @@ function parseRepoFullName(value: unknown, label: string): string {
   return value.full_name;
 }
 
-function parseSha(value: unknown, label: string): string {
-  if (typeof value !== "string" || value.length === 0) {
+function parseSha(value: unknown, label: string): CommitSha {
+  if (typeof value !== "string" || !isCommitSha(value)) {
     throw new Error(`${label} is missing.`);
   }
   return value;

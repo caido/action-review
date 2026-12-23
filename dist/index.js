@@ -17385,6 +17385,9 @@ function info(message) {
 }
 
 // src/domain.ts
+function isCommitSha(input) {
+	return input.length > 0;
+}
 const HUMAN_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const BOT_SUFFIX = "[bot]";
 function isLogin(input) {
@@ -21151,7 +21154,7 @@ function parseLogin(value, label) {
 }
 function parseCommitId(value) {
 	if (value === null) return null;
-	if (typeof value === "string" && value.length > 0) return value;
+	if (typeof value === "string" && isCommitSha(value)) return value;
 	throw new Error("A review is missing commit_id.");
 }
 function readReviews(value) {
@@ -21180,7 +21183,7 @@ function parseRepoFullName(value, label) {
 	return value.full_name;
 }
 function parseSha(value, label) {
-	if (typeof value !== "string" || value.length === 0) throw new Error(`${label} is missing.`);
+	if (typeof value !== "string" || !isCommitSha(value)) throw new Error(`${label} is missing.`);
 	return value;
 }
 function parseHeadRepo(head) {

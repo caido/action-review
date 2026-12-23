@@ -10,6 +10,7 @@ import {
   type RunResult,
   isAccountLogin,
   isLogin,
+  parseCommitSha,
   sameLogin,
 } from "./domain.js";
 import { reportRun, run } from "./run.js";
@@ -62,8 +63,8 @@ function buildPullRequest(
     number: 1,
     draft: false,
     authorLogin: parseAccountLogin(input.authorLogin ?? "zed"),
-    headSha: "abc123",
-    baseSha: "base123",
+    headSha: parseCommitSha("abc123"),
+    baseSha: parseCommitSha("base123"),
     fork: false,
     requestedReviewers: (input.requestedReviewers ?? []).map(parseAccountLogin),
     reviews: [],
