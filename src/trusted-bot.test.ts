@@ -307,7 +307,7 @@ describe("README", () => {
     expect(readme).toContain("renovate[bot]");
     expect(readme).toContain("trusted bot");
     expect(readme).toContain(
-      "The exemption covers every head commit of that pull request, including commits that another account pushes later.",
+      "When the pull request author is a trusted bot, the `action-review` job passes on every head commit of that pull request, including commits that another account pushes later.",
     );
     expect(readme).toContain("The job does not check who pushed a commit.");
     expect(readme).toContain(
