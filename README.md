@@ -20,7 +20,7 @@ When the pull request author is the only configured username, or when `groups` i
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
-A fork pull request runs with a read-only token. A private repository can enable Send write tokens to workflows from pull requests. The action skips reviewer requests. With the read-only token, the action cannot post the `action-review` commit status, and the workflow job still succeeds for that skip.
+A fork pull request runs with a read-only token. A private repository can enable Send write tokens to workflows from pull requests. With those write tokens, the action can post the `action-review` commit status. The action skips reviewer requests, and the workflow job succeeds for that skip. With the read-only token, the action cannot post the `action-review` commit status, and the workflow job still succeeds when that write fails.
 
 Merging a fork pull request that cannot post the `action-review` commit status needs a bypass. A failed status write on a fork pull request does not fail the workflow job. A failed status write on a same-repo pull request fails the workflow job.
 
@@ -98,7 +98,7 @@ If an approval is dismissed and the next run on a same-repo pull request cannot 
 
 A failed status write on a fork pull request does not fail the workflow job.
 
-The action posts the `action-review` commit status only on the head commit. Two pull requests with the same head commit share that `action-review` commit status. The action evaluates reviews on the pull request that triggered the run. A later run for one pull request can write `success` on that head commit, and the other pull request can then meet a required `action-review` check without its own approvals. The status context stays `action-review`.
+The action posts the `action-review` commit status only on the head commit. Two pull requests with the same head commit share that `action-review` commit status. The action evaluates reviews on the pull request that triggered the run. A later run for one pull request can write `success` on that head commit, and the other pull request can then meet a required `action-review` commit status without its own approvals. The status context stays `action-review`.
 
 When the test merge commit has its own statuses, GitHub evaluates required checks on that test merge commit.
 
@@ -106,11 +106,11 @@ GitHub can then leave `action-review` expected on the test merge commit and bloc
 
 The token needs `contents: read`, `pull-requests: write`, and `statuses: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
-On a fork pull request, GitHub issues a read-only token. A private repository can enable Send write tokens to workflows from pull requests. The action skips reviewer requests without failing the workflow job for that skip. With the read-only token, the action cannot post the `action-review` commit status. Merging a fork pull request that cannot post the `action-review` commit status needs a bypass.
+On a fork pull request, GitHub issues a read-only token. A private repository can enable Send write tokens to workflows from pull requests. With those write tokens, the action can post the `action-review` commit status. The action skips reviewer requests without failing the workflow job for that skip. With the read-only token, the action cannot post the `action-review` commit status. Merging a fork pull request that cannot post the `action-review` commit status needs a bypass.
 
 A failed status write on a fork pull request does not fail the workflow job. A failed reviewer request or a failed status write on a same-repo pull request still fails the workflow job. See [GitHub's fork policy for private repositories](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
 
-An edited review does not run the action. Dismissing a review does. On a same-repo pull request, a cleared approval sets the `action-review` commit status to `pending` again.
+An edited review does not run the action. Dismissing a review does. On a same-repo pull request, dismissing a review sets the `action-review` commit status to `pending` again.
 
 Pin `caido/action-review` to a commit SHA when you need a fixed build. `@main` tracks the default branch.
 
