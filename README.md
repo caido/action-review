@@ -20,7 +20,9 @@ When the pull request author is the only configured username, or when `groups` i
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
-A fork pull request runs with the read-only token. The action skips reviewer requests. The read-only token cannot post the `action-review` commit status, and the workflow job still succeeds for that skip. Merging a fork pull request needs a bypass. A failed status write on a same-repo pull request fails the workflow job.
+A fork pull request runs with a read-only token. A private repository can enable Send write tokens to workflows from pull requests. The action skips reviewer requests. With the read-only token, the action cannot post the `action-review` commit status, and the workflow job still succeeds for that skip.
+
+Merging a fork pull request that cannot post the `action-review` commit status needs a bypass. A failed status write on a fork pull request does not fail the workflow job. A failed status write on a same-repo pull request fails the workflow job.
 
 ## Configuration
 
@@ -90,15 +92,23 @@ Name the workflow job something other than `action-review`. A concurrency group 
 
 Require the `action-review` commit status in branch protection or a ruleset. Also require the workflow job. Keep the workflow job name different from `action-review`. A repository that required the old workflow job must require this `action-review` commit status instead.
 
-The workflow job succeeds while the `action-review` commit status is `pending`, so requiring only the workflow job does not block a pull request that is waiting on approvals. If an approval is dismissed and the next run cannot write its opening `pending` `action-review` commit status, the earlier `success` remains on that head commit and the workflow job fails. Requiring the workflow job blocks that merge.
+The workflow job succeeds while the `action-review` commit status is `pending`, so requiring only the workflow job does not block a pull request that is waiting on approvals.
 
-The action posts the `action-review` commit status only on the head commit. When the test merge commit has its own statuses, GitHub evaluates required checks on that test merge commit.
+If an approval is dismissed and the next run on a same-repo pull request cannot write its opening `pending` `action-review` commit status, the earlier `success` remains on that head commit and the workflow job fails. Requiring the workflow job blocks that merge.
+
+A failed status write on a fork pull request does not fail the workflow job.
+
+The action posts the `action-review` commit status only on the head commit. Two pull requests with the same head commit share that `action-review` commit status. The action evaluates reviews on the pull request that triggered the run. A later run for one pull request can write `success` on that head commit, and the other pull request can then meet a required `action-review` check without its own approvals. The status context stays `action-review`.
+
+When the test merge commit has its own statuses, GitHub evaluates required checks on that test merge commit.
 
 GitHub can then leave `action-review` expected on the test merge commit and block the merge even when the head commit's `action-review` commit status is `success`. See [GitHub's troubleshooting for required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 
 The token needs `contents: read`, `pull-requests: write`, and `statuses: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
-On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the workflow job for that skip. The action cannot post the `action-review` commit status with that token. Merging a fork pull request needs a bypass. A failed reviewer request or a failed status write on a same-repo pull request still fails the workflow job.
+On a fork pull request, GitHub issues a read-only token. A private repository can enable Send write tokens to workflows from pull requests. The action skips reviewer requests without failing the workflow job for that skip. With the read-only token, the action cannot post the `action-review` commit status. Merging a fork pull request that cannot post the `action-review` commit status needs a bypass.
+
+A failed status write on a fork pull request does not fail the workflow job. A failed reviewer request or a failed status write on a same-repo pull request still fails the workflow job. See [GitHub's fork policy for private repositories](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
 
 An edited review does not run the action. Dismissing a review does, so a cleared approval sets the `action-review` commit status to `pending` again.
 

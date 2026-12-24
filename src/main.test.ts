@@ -72,7 +72,7 @@ describe("README", () => {
     );
     expect(readme).toContain("Also require the workflow job.");
     expect(readme).toContain(
-      "If an approval is dismissed and the next run cannot write its opening `pending` `action-review` commit status, the earlier `success` remains on that head commit and the workflow job fails.",
+      "If an approval is dismissed and the next run on a same-repo pull request cannot write its opening `pending` `action-review` commit status, the earlier `success` remains on that head commit and the workflow job fails.",
     );
     expect(readme).toContain(
       "When the test merge commit has its own statuses, GitHub evaluates required checks on that test merge commit.",
@@ -80,7 +80,18 @@ describe("README", () => {
     expect(readme).toContain(
       "The action posts the `action-review` commit status only on the head commit.",
     );
-    expect(readme).toContain("Merging a fork pull request needs a bypass.");
+    expect(readme).toContain(
+      "Two pull requests with the same head commit share that `action-review` commit status.",
+    );
+    expect(readme).toContain(
+      "A private repository can enable Send write tokens to workflows from pull requests.",
+    );
+    expect(readme).toContain(
+      "A failed status write on a fork pull request does not fail the workflow job.",
+    );
+    expect(readme).toContain(
+      "Merging a fork pull request that cannot post the `action-review` commit status needs a bypass.",
+    );
     expect(readme).not.toContain("checks: write");
     expect(readme).toContain("base branch");
     expect(readme).toContain("uses: caido/action-review@main");
