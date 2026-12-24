@@ -75,7 +75,7 @@ describe("README", () => {
       "If an approval is dismissed and the next run cannot write its opening `pending` `action-review` commit status, the earlier `success` remains on that head commit and the workflow job fails.",
     );
     expect(readme).toContain(
-      "When the test merge commit has its own statuses, GitHub evaluates required checks on that merge commit.",
+      "When the test merge commit has its own statuses, GitHub evaluates required checks on that test merge commit.",
     );
     expect(readme).toContain(
       "The action posts the `action-review` commit status only on the head commit.",

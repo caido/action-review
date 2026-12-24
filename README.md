@@ -92,9 +92,9 @@ Require the `action-review` commit status in branch protection or a ruleset. Als
 
 The workflow job succeeds while the `action-review` commit status is `pending`, so requiring only the workflow job does not block a pull request that is waiting on approvals. If an approval is dismissed and the next run cannot write its opening `pending` `action-review` commit status, the earlier `success` remains on that head commit and the workflow job fails. Requiring the workflow job blocks that merge.
 
-The action posts the `action-review` commit status only on the head commit. When the test merge commit has its own statuses, GitHub evaluates required checks on that merge commit.
+The action posts the `action-review` commit status only on the head commit. When the test merge commit has its own statuses, GitHub evaluates required checks on that test merge commit.
 
-GitHub can then leave `action-review` expected on the merge commit and block the merge even when the head commit's `action-review` commit status is `success`. See [GitHub's troubleshooting for required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+GitHub can then leave `action-review` expected on the test merge commit and block the merge even when the head commit's `action-review` commit status is `success`. See [GitHub's troubleshooting for required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 
 The token needs `contents: read`, `pull-requests: write`, and `statuses: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
