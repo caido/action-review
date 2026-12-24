@@ -177,13 +177,11 @@ describe("staged reviewer requests", () => {
     const waiting = await requestCurrentStage(history);
     reportRun(waiting, report);
     expect(waiting).toMatchObject({ conclusion: "pending" });
-    expect(history.statusCalls).toEqual([
-      {
-        sha: "abc123",
-        state: "pending",
-        description: "No code owner has approved the head commit.",
-      },
-    ]);
+    expect(history.statusCalls.at(-1)).toEqual({
+      sha: "abc123",
+      state: "pending",
+      description: "No code owner has approved the head commit.",
+    });
     expect(failures).toEqual([]);
 
     history.addReview({
@@ -1378,5 +1376,77 @@ groups: []
     });
     expect(humanHistory.requestCalls).toEqual([]);
     expect(botHistory.requestCalls).toEqual([]);
+  });
+
+  it("posts a pending status before a reviewer request that fails", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+    const github: GitHub = {
+      createCommitStatus: (input) => history.github.createCommitStatus(input),
+      async requestReviewers() {
+        throw new Error(
+          "GitHub responded 503 for POST repos/acme/widgets/pulls/1/requested_reviewers.",
+        );
+      },
+    };
+
+    const result = await run({
+      configurationText,
+      pullRequest: history.pullRequest(),
+      github,
+    });
+
+    expect(toResultWithoutLogFields(result)).toEqual({
+      kind: "error",
+      message:
+        "GitHub responded 503 for POST repos/acme/widgets/pulls/1/requested_reviewers.",
+    });
+    expect(history.statusCalls).toEqual([
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description:
+          "The action has not finished evaluating the head commit.",
+      },
+    ]);
+  });
+
+  it("posts a pending status when the configuration is invalid", async () => {
+    const history = createHistory(createPullRequest());
+
+    const result = await run({
+      configurationText: "mode: human-or-bot\n",
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(toResultWithoutLogFields(result)).toMatchObject({ kind: "error" });
+    expect(history.statusCalls).toEqual([
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description:
+          "The action has not finished evaluating the head commit.",
+      },
+    ]);
+  });
+
+  it("replaces the opening pending status with the evaluated status", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+
+    await requestCurrentStage(history);
+
+    expect(history.statusCalls).toEqual([
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description:
+          "The action has not finished evaluating the head commit.",
+      },
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description: "No code owner has approved the head commit.",
+      },
+    ]);
   });
 });

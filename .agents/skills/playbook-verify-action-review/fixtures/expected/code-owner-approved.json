@@ -10,9 +10,27 @@
     "body": null
   },
   {
+    "method": "POST",
+    "path": "/repos/acme/widgets/statuses/abc123",
+    "body": {
+      "state": "pending",
+      "context": "action-review",
+      "description": "The action has not finished evaluating the head commit."
+    }
+  },
+  {
     "method": "GET",
     "path": "/repos/acme/widgets/contents/.github%2Faction-review.yml?ref=base123",
     "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/repos/acme/widgets/statuses/abc123",
+    "body": {
+      "state": "pending",
+      "context": "action-review",
+      "description": "The action has not finished evaluating the head commit."
+    }
   },
   {
     "method": "POST",

@@ -20,6 +20,7 @@ import {
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
   FALLBACK_SUCCESS_SUMMARY,
+  PENDING_EVALUATION_SUMMARY,
   REQUIRED_BOTS_SUCCESS_SUMMARY,
   SOLO_AUTHOR_SUCCESS_SUMMARY,
   SUCCESS_SUMMARY,
@@ -230,6 +231,29 @@ function buildCommitStatusWriteError(input: {
   return { kind: "error", message, chain: input.chain };
 }
 
+export async function writeCommitStatus(input: {
+  readonly github: GitHub;
+  readonly pullRequest: PullRequest;
+  readonly state: CommitStatusState;
+  readonly description: string;
+  readonly chain: readonly string[];
+}): Promise<Extract<RunResult, { kind: "error" }> | undefined> {
+  try {
+    await input.github.createCommitStatus({
+      sha: input.pullRequest.headSha,
+      state: input.state,
+      description: input.description,
+    });
+    return undefined;
+  } catch (caught: unknown) {
+    return buildCommitStatusWriteError({
+      pullRequest: input.pullRequest,
+      caught,
+      chain: input.chain,
+    });
+  }
+}
+
 export async function run(input: {
   readonly configurationText: string;
   readonly pullRequest: PullRequest;
@@ -253,6 +277,14 @@ export async function run(input: {
       chain: pullRequestLines,
     };
   }
+  const openingError = await writeCommitStatus({
+    github: input.github,
+    pullRequest: input.pullRequest,
+    state: "pending",
+    description: PENDING_EVALUATION_SUMMARY,
+    chain: pullRequestLines,
+  });
+  if (openingError !== undefined) return openingError;
   const parsed = parseConfig(input.configurationText);
   if (parsed.kind === "error") {
     return { ...parsed, chain: pullRequestLines };
@@ -271,20 +303,14 @@ export async function run(input: {
       pullRequest: input.pullRequest,
     });
     if (check.conclusion === "success") {
-      try {
-        await input.github.createCommitStatus({
-          sha: input.pullRequest.headSha,
-          state: "success",
-          description: check.summary,
-        });
-      } catch (caught: unknown) {
-        const statusError = buildCommitStatusWriteError({
-          pullRequest: input.pullRequest,
-          caught,
-          chain,
-        });
-        if (statusError !== undefined) return statusError;
-      }
+      const statusError = await writeCommitStatus({
+        github: input.github,
+        pullRequest: input.pullRequest,
+        state: "success",
+        description: check.summary,
+        chain,
+      });
+      if (statusError !== undefined) return statusError;
       return {
         kind: "completed",
         conclusion: "success",
@@ -314,20 +340,14 @@ export async function run(input: {
     config: parsed.config,
     pullRequest: input.pullRequest,
   });
-  try {
-    await input.github.createCommitStatus({
-      sha: input.pullRequest.headSha,
-      state: outcome.conclusion,
-      description: outcome.summary,
-    });
-  } catch (caught: unknown) {
-    const statusError = buildCommitStatusWriteError({
-      pullRequest: input.pullRequest,
-      caught,
-      chain,
-    });
-    if (statusError !== undefined) return statusError;
-  }
+  const statusError = await writeCommitStatus({
+    github: input.github,
+    pullRequest: input.pullRequest,
+    state: outcome.conclusion,
+    description: outcome.summary,
+    chain,
+  });
+  if (statusError !== undefined) return statusError;
   return {
     kind: "completed",
     conclusion: outcome.conclusion,

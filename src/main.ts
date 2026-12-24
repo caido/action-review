@@ -5,10 +5,10 @@ import { pathToFileURL } from "node:url";
 import { getInput, info, setFailed } from "@actions/core";
 
 import { buildFailureOutput, buildPullRequestChainLines } from "./chain.js";
-import { isLogin } from "./domain.js";
+import { isLogin, PENDING_EVALUATION_SUMMARY } from "./domain.js";
 import { createGitHub } from "./github.js";
 import { isRecord } from "./record.js";
-import { reportRun, run } from "./run.js";
+import { reportRun, run, writeCommitStatus } from "./run.js";
 
 export const DEFAULT_CONFIGURATION_PATH = ".github/action-review.yml";
 
@@ -90,7 +90,19 @@ export async function main(): Promise<void> {
       number,
     });
     const pullRequest = await github.getPullRequest();
+    const chain = buildPullRequestChainLines(pullRequest);
     try {
+      const openingError = await writeCommitStatus({
+        github,
+        pullRequest,
+        state: "pending",
+        description: PENDING_EVALUATION_SUMMARY,
+        chain,
+      });
+      if (openingError !== undefined) {
+        reportRun(openingError, { fail: setFailed, note: info });
+        return;
+      }
       const configurationText = await github.getConfiguration({
         path: configurationPath,
         ref: pullRequest.baseSha,
@@ -100,7 +112,6 @@ export async function main(): Promise<void> {
     } catch (caught: unknown) {
       const message =
         caught instanceof Error ? caught.message : "The action failed.";
-      const chain = buildPullRequestChainLines(pullRequest);
       for (const line of chain) {
         info(line);
       }

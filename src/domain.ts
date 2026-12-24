@@ -117,6 +117,8 @@ export type RunResult =
       readonly chain: readonly string[];
     };
 
+export const PENDING_EVALUATION_SUMMARY =
+  "The action has not finished evaluating the head commit.";
 export const FAILURE_SUMMARY = "No code owner has approved the head commit.";
 export const SUCCESS_SUMMARY = "A code owner has approved the head commit.";
 export const FALLBACK_FAILURE_SUMMARY =

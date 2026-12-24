@@ -24,7 +24,7 @@ This directory is the maintained source for driving action-review. Read this ind
 - Record the action exit code, stdout, and the request log.
 - The workflow job exits 0 when the `action-review` commit status is `pending` or `success`. Real errors exit 1.
 - Stdout contains `No code owner has approved the head commit.` until a code owner approves that commit.
-- The request log includes a contents read of `.github/action-review.yml` at the base SHA, one `action-review` commit status on the fetched head commit, and it does not include a check-run publish.
+- The request log includes a `pending` `action-review` commit status on the fetched head commit before the configuration read, a contents read of `.github/action-review.yml` at the base SHA, the evaluated `action-review` commit status, and it does not include a check-run publish.
 - Report an unreachable recipe with the command and the unmet precondition.
 - Do not report a skipped recipe as verified through a different recipe.
 

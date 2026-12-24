@@ -64,6 +64,12 @@ describe("README", () => {
     expect(readme).toContain("pull-requests: write");
     expect(readme).toContain("statuses: write");
     expect(readme).toContain("cancel-in-progress: true");
+    expect(readme).toContain(
+      "Require the `action-review` commit status in branch protection or a ruleset.",
+    );
+    expect(readme).toContain(
+      "A repository that required the old workflow job must require this `action-review` commit status instead.",
+    );
     expect(readme).not.toContain("checks: write");
     expect(readme).toContain("base branch");
     expect(readme).toContain("uses: caido/action-review@main");
@@ -321,6 +327,7 @@ groups:
     expect(hits.map((hit) => hit.method)).toEqual([
       "GET",
       "GET",
+      "POST",
       "POST",
       "POST",
     ]);
@@ -771,10 +778,10 @@ describe("base branch configuration and job result", () => {
     expect(hits.some((hit) => hit.path.includes("contents/"))).toBe(true);
     expect(hits.every((hit) => !hit.path.includes("check-runs"))).toBe(true);
     expect(process.exitCode).toBe(0);
-    const status = hits.find(
+    const statuses = hits.filter(
       (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
     );
-    expect(status).toMatchObject({
+    expect(statuses.at(-1)).toMatchObject({
       path: "/repos/acme/widgets/statuses/abc123",
       authorization: "token workflow-token",
       body: {
@@ -822,6 +829,41 @@ describe("base branch configuration and job result", () => {
       "Failing step: Configuration file not found at .github/action-review.yml on the base branch.",
     );
     expect(process.exitCode).toBe(1);
+    const status = hits.find(
+      (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
+    );
+    expect(status).toMatchObject({
+      path: "/repos/acme/widgets/statuses/abc123",
+      body: {
+        state: "pending",
+        context: "action-review",
+        description:
+          "The action has not finished evaluating the head commit.",
+      },
+    });
+  });
+
+  it("posts a pending status before reading the configuration", async () => {
+    const { url, hits } = await listenMain({
+      configuration: BASE_CONFIGURATION,
+    });
+
+    await runMain(url);
+
+    const paths = hits.map((hit) => `${hit.method} ${hit.path}`);
+    expect(paths.indexOf("POST /repos/acme/widgets/statuses/abc123")).toBeLessThan(
+      paths.indexOf(
+        "GET /repos/acme/widgets/contents/.github%2Faction-review.yml?ref=base123",
+      ),
+    );
+    expect(hits.find((hit) => hit.path.includes("/statuses/"))).toMatchObject({
+      body: {
+        state: "pending",
+        context: "action-review",
+        description:
+          "The action has not finished evaluating the head commit.",
+      },
+    });
   });
 
   it("skips reviewer requests on a fork pull request and succeeds when the status write fails", async () => {
@@ -854,6 +896,30 @@ describe("base branch configuration and job result", () => {
       true,
     );
     expect(process.exitCode).toBe(1);
+    expect(
+      hits.filter(
+        (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        path: "/repos/acme/widgets/statuses/abc123",
+        body: {
+          state: "pending",
+          context: "action-review",
+          description:
+            "The action has not finished evaluating the head commit.",
+        },
+      }),
+      expect.objectContaining({
+        path: "/repos/acme/widgets/statuses/abc123",
+        body: {
+          state: "pending",
+          context: "action-review",
+          description:
+            "The action has not finished evaluating the head commit.",
+        },
+      }),
+    ]);
   });
 
   it("posts a success status on the fetched head commit after the required approvals", async () => {
@@ -875,10 +941,10 @@ describe("base branch configuration and job result", () => {
       headSha: "event999",
     });
 
-    const status = hits.find(
+    const statuses = hits.filter(
       (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
     );
-    expect(status).toMatchObject({
+    expect(statuses.at(-1)).toMatchObject({
       path: "/repos/acme/widgets/statuses/fetched456",
       body: {
         state: "success",
@@ -899,10 +965,10 @@ describe("base branch configuration and job result", () => {
       name: "pull_request_review",
     });
 
-    const status = hits.find(
+    const statuses = hits.filter(
       (hit) => hit.method === "POST" && hit.path.includes("/statuses/"),
     );
-    expect(status).toMatchObject({
+    expect(statuses.at(-1)).toMatchObject({
       path: "/repos/acme/widgets/statuses/abc123",
       body: { state: "pending", context: "action-review" },
     });

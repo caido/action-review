@@ -17413,6 +17413,7 @@ function isReviewState(input) {
 		default: return false;
 	}
 }
+const PENDING_EVALUATION_SUMMARY = "The action has not finished evaluating the head commit.";
 const FAILURE_SUMMARY = "No code owner has approved the head commit.";
 const SUCCESS_SUMMARY = "A code owner has approved the head commit.";
 const FALLBACK_FAILURE_SUMMARY = "The next lower-priority group has not approved the head commit.";
@@ -28263,6 +28264,22 @@ function buildCommitStatusWriteError(input) {
 		chain: input.chain
 	};
 }
+async function writeCommitStatus(input) {
+	try {
+		await input.github.createCommitStatus({
+			sha: input.pullRequest.headSha,
+			state: input.state,
+			description: input.description
+		});
+		return;
+	} catch (caught) {
+		return buildCommitStatusWriteError({
+			pullRequest: input.pullRequest,
+			caught,
+			chain: input.chain
+		});
+	}
+}
 async function run(input) {
 	const pullRequestLines = buildPullRequestChainLines(input.pullRequest);
 	if (!Number.isInteger(input.pullRequest.number) || input.pullRequest.number < 1) return {
@@ -28275,6 +28292,14 @@ async function run(input) {
 		message: "The pull request head SHA is missing.",
 		chain: pullRequestLines
 	};
+	const openingError = await writeCommitStatus({
+		github: input.github,
+		pullRequest: input.pullRequest,
+		state: "pending",
+		description: PENDING_EVALUATION_SUMMARY,
+		chain: pullRequestLines
+	});
+	if (openingError !== void 0) return openingError;
 	const parsed = parseConfig(input.configurationText);
 	if (parsed.kind === "error") return {
 		...parsed,
@@ -28294,20 +28319,14 @@ async function run(input) {
 			pullRequest: input.pullRequest
 		});
 		if (check.conclusion === "success") {
-			try {
-				await input.github.createCommitStatus({
-					sha: input.pullRequest.headSha,
-					state: "success",
-					description: check.summary
-				});
-			} catch (caught) {
-				const statusError = buildCommitStatusWriteError({
-					pullRequest: input.pullRequest,
-					caught,
-					chain
-				});
-				if (statusError !== void 0) return statusError;
-			}
+			const statusError = await writeCommitStatus({
+				github: input.github,
+				pullRequest: input.pullRequest,
+				state: "success",
+				description: check.summary,
+				chain
+			});
+			if (statusError !== void 0) return statusError;
 			return {
 				kind: "completed",
 				conclusion: "success",
@@ -28335,20 +28354,14 @@ async function run(input) {
 		config: parsed.config,
 		pullRequest: input.pullRequest
 	});
-	try {
-		await input.github.createCommitStatus({
-			sha: input.pullRequest.headSha,
-			state: outcome.conclusion,
-			description: outcome.summary
-		});
-	} catch (caught) {
-		const statusError = buildCommitStatusWriteError({
-			pullRequest: input.pullRequest,
-			caught,
-			chain
-		});
-		if (statusError !== void 0) return statusError;
-	}
+	const statusError = await writeCommitStatus({
+		github: input.github,
+		pullRequest: input.pullRequest,
+		state: outcome.conclusion,
+		description: outcome.summary,
+		chain
+	});
+	if (statusError !== void 0) return statusError;
 	return {
 		kind: "completed",
 		conclusion: outcome.conclusion,
@@ -28418,7 +28431,22 @@ async function main() {
 			number
 		});
 		const pullRequest = await github.getPullRequest();
+		const chain = buildPullRequestChainLines(pullRequest);
 		try {
+			const openingError = await writeCommitStatus({
+				github,
+				pullRequest,
+				state: "pending",
+				description: PENDING_EVALUATION_SUMMARY,
+				chain
+			});
+			if (openingError !== void 0) {
+				reportRun(openingError, {
+					fail: setFailed,
+					note: info
+				});
+				return;
+			}
 			const configurationText = await github.getConfiguration({
 				path: configurationPath,
 				ref: pullRequest.baseSha
@@ -28434,7 +28462,6 @@ async function main() {
 			});
 		} catch (caught) {
 			const message = caught instanceof Error ? caught.message : "The action failed.";
-			const chain = buildPullRequestChainLines(pullRequest);
 			for (const line of chain) info(line);
 			setFailed(buildFailureOutput({
 				chain,
