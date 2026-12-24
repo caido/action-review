@@ -28264,7 +28264,7 @@ function buildCommitStatusWriteError(input) {
 		chain: input.chain
 	};
 }
-async function writeCommitStatus(input) {
+async function createCommitStatus(input) {
 	try {
 		await input.github.createCommitStatus({
 			sha: input.pullRequest.headSha,
@@ -28287,12 +28287,7 @@ async function run(input) {
 		message: "The pull request number must be a positive integer.",
 		chain: pullRequestLines
 	};
-	if (input.pullRequest.headSha.length === 0) return {
-		kind: "error",
-		message: "The pull request head SHA is missing.",
-		chain: pullRequestLines
-	};
-	const openingError = await writeCommitStatus({
+	const openingError = await createCommitStatus({
 		github: input.github,
 		pullRequest: input.pullRequest,
 		state: "pending",
@@ -28319,7 +28314,7 @@ async function run(input) {
 			pullRequest: input.pullRequest
 		});
 		if (check.conclusion === "success") {
-			const statusError = await writeCommitStatus({
+			const statusError = await createCommitStatus({
 				github: input.github,
 				pullRequest: input.pullRequest,
 				state: "success",
@@ -28354,7 +28349,7 @@ async function run(input) {
 		config: parsed.config,
 		pullRequest: input.pullRequest
 	});
-	const statusError = await writeCommitStatus({
+	const statusError = await createCommitStatus({
 		github: input.github,
 		pullRequest: input.pullRequest,
 		state: outcome.conclusion,
@@ -28433,7 +28428,7 @@ async function main() {
 		const pullRequest = await github.getPullRequest();
 		const chain = buildPullRequestChainLines(pullRequest);
 		try {
-			const openingError = await writeCommitStatus({
+			const openingError = await createCommitStatus({
 				github,
 				pullRequest,
 				state: "pending",

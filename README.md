@@ -1,6 +1,6 @@
 # action-review
 
-action-review requests a pull request's reviewers one stage at a time. The action posts a `pending` `action-review` commit status on the head commit it fetched, then replaces that status with the evaluated result. The `action-review` commit status is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved that commit, and `success` once those approvals are present.
+action-review requests a pull request's reviewers one stage at a time. The latest `action-review` commit status on the head commit the action fetched is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved that commit, and `success` once those approvals are present.
 
 The workflow job succeeds when the `action-review` commit status is `pending` or `success`. When the pull request author is a login in `trusted-bots`, the `action-review` commit status is `success` without a human approval and without a bot approval.
 
@@ -11,7 +11,7 @@ When the pull request author is the only configured username, or when `groups` i
 1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve. `trusted-bots` lists bot logins whose pull requests request no username. Omit `trusted-bots` to keep the existing requirements for every author.
 2. Add the workflow below. It needs permission to read the repository, request reviewers, and write `action-review` commit statuses. Name the workflow job something other than `action-review`. Give the workflow a concurrency group per pull request with `cancel-in-progress: true`.
 3. Require the `action-review` commit status in branch protection or a ruleset. A repository that required the old workflow job must require this `action-review` commit status instead. Keep the workflow job name different from `action-review`.
-4. Mark the pull request ready for review. The action requests one username from the lowest-priority group, posts a `pending` `action-review` commit status, and the workflow job succeeds.
+4. Mark the pull request ready for review. The action posts a `pending` `action-review` commit status on the fetched head commit, reads `.github/action-review.yml` from the base branch, requests one username from the lowest-priority group, replaces that status with the evaluated `pending` or `success` result, and the workflow job succeeds.
 5. When that reviewer approves, the action requests the next group.
 6. The `action-review` commit status is `success` when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
 7. When the author is the only configured username, the `action-review` commit status is `success` after every bot in `bots` approves the head commit, or immediately when `bots` is empty.
@@ -80,7 +80,9 @@ groups:
 
 ## Workflow
 
-The `action-review` commit status context is `action-review`. The `action-review` commit status is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. The workflow job succeeds while the `action-review` commit status is `pending` or `success`. When the pull request author is a login in `trusted-bots`, the `action-review` commit status is `success` without a human approval and without a bot approval.
+The `action-review` commit status context is `action-review`. After the action fetches the pull request, it posts a `pending` `action-review` commit status on that head commit. It posts `pending` again before it requests a reviewer. After evaluation it replaces that status with `pending` or `success`.
+
+The evaluated `action-review` commit status is `pending` until a code owner, other than the pull request author, and every bot in `bots` have approved the head commit. The workflow job succeeds while the evaluated `action-review` commit status is `pending` or `success`. When the pull request author is a login in `trusted-bots`, the evaluated `action-review` commit status is `success` without a human approval and without a bot approval.
 
 When the pull request author is the only configured username, or when `groups` is empty, no code owner approval is required. Every bot in `bots` must still approve the head commit, unless the author is a trusted bot.
 

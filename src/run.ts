@@ -231,7 +231,7 @@ function buildCommitStatusWriteError(input: {
   return { kind: "error", message, chain: input.chain };
 }
 
-export async function writeCommitStatus(input: {
+export async function createCommitStatus(input: {
   readonly github: GitHub;
   readonly pullRequest: PullRequest;
   readonly state: CommitStatusState;
@@ -270,14 +270,7 @@ export async function run(input: {
       chain: pullRequestLines,
     };
   }
-  if (input.pullRequest.headSha.length === 0) {
-    return {
-      kind: "error",
-      message: "The pull request head SHA is missing.",
-      chain: pullRequestLines,
-    };
-  }
-  const openingError = await writeCommitStatus({
+  const openingError = await createCommitStatus({
     github: input.github,
     pullRequest: input.pullRequest,
     state: "pending",
@@ -303,7 +296,7 @@ export async function run(input: {
       pullRequest: input.pullRequest,
     });
     if (check.conclusion === "success") {
-      const statusError = await writeCommitStatus({
+      const statusError = await createCommitStatus({
         github: input.github,
         pullRequest: input.pullRequest,
         state: "success",
@@ -340,7 +333,7 @@ export async function run(input: {
     config: parsed.config,
     pullRequest: input.pullRequest,
   });
-  const statusError = await writeCommitStatus({
+  const statusError = await createCommitStatus({
     github: input.github,
     pullRequest: input.pullRequest,
     state: outcome.conclusion,

@@ -8,7 +8,7 @@ import { buildFailureOutput, buildPullRequestChainLines } from "./chain.js";
 import { isLogin, PENDING_EVALUATION_SUMMARY } from "./domain.js";
 import { createGitHub } from "./github.js";
 import { isRecord } from "./record.js";
-import { reportRun, run, writeCommitStatus } from "./run.js";
+import { createCommitStatus, reportRun, run } from "./run.js";
 
 export const DEFAULT_CONFIGURATION_PATH = ".github/action-review.yml";
 
@@ -92,7 +92,7 @@ export async function main(): Promise<void> {
     const pullRequest = await github.getPullRequest();
     const chain = buildPullRequestChainLines(pullRequest);
     try {
-      const openingError = await writeCommitStatus({
+      const openingError = await createCommitStatus({
         github,
         pullRequest,
         state: "pending",
