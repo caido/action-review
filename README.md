@@ -10,7 +10,7 @@ When the pull request author is the only configured username, or when `groups` i
 
 1. Add `.github/action-review.yml` on the base branch. The highest-priority group is the code owners. `bots` lists bot logins that must approve. Omit `bots` when only a code owner must approve. `trusted-bots` lists bot logins whose pull requests request no username. Omit `trusted-bots` to keep the existing requirements for every author.
 2. Add the workflow below. It needs permission to read the repository, request reviewers, and write `action-review` commit statuses. Name the workflow job something other than `action-review`. Give the workflow a concurrency group per pull request with `cancel-in-progress: true`.
-3. Require the `action-review` commit status in branch protection or a ruleset. A repository that required the old workflow job must require this `action-review` commit status instead. Keep the workflow job name different from `action-review`.
+3. Require the `action-review` commit status in branch protection or a ruleset. Also require the workflow job. Keep the workflow job name different from `action-review`. A repository that required the old workflow job must require this `action-review` commit status instead.
 4. Mark the pull request ready for review. The action posts a `pending` `action-review` commit status on the fetched head commit, reads `.github/action-review.yml` from the base branch, requests one username from the lowest-priority group, replaces that status with the evaluated `pending` or `success` result, and the workflow job succeeds.
 5. When that reviewer approves, the action requests the next group.
 6. The `action-review` commit status is `success` when a code owner, other than the author, and every bot in `bots` have an `APPROVED` review on the head commit. When the author is the only code owner, a username in the next lower-priority group that has another member can approve instead.
@@ -20,7 +20,7 @@ When the pull request author is the only configured username, or when `groups` i
 
 A draft pull request receives no new reviewer request. Moving it back to ready does not request a username who is already requested. The action does not dismiss reviews.
 
-A fork pull request runs with the read-only token. The action skips reviewer requests. The read-only token cannot post the `action-review` commit status, and the workflow job still succeeds for that skip. A failed status write on a same-repo pull request fails the workflow job.
+A fork pull request runs with the read-only token. The action skips reviewer requests. The read-only token cannot post the `action-review` commit status, and the workflow job still succeeds for that skip. Merging a fork pull request needs a bypass. A failed status write on a same-repo pull request fails the workflow job.
 
 ## Configuration
 
@@ -88,11 +88,17 @@ When the pull request author is the only configured username, or when `groups` i
 
 Name the workflow job something other than `action-review`. A concurrency group per pull request with `cancel-in-progress: true` cancels an earlier run of the same pull request.
 
-Require the `action-review` commit status in branch protection or a ruleset. A repository that required the old workflow job must require this `action-review` commit status instead.
+Require the `action-review` commit status in branch protection or a ruleset. Also require the workflow job. Keep the workflow job name different from `action-review`. A repository that required the old workflow job must require this `action-review` commit status instead.
+
+The workflow job succeeds while the `action-review` commit status is `pending`, so requiring only the workflow job does not block a pull request that is waiting on approvals. If an approval is dismissed and the next run cannot write its opening `pending` `action-review` commit status, the earlier `success` remains on that head commit and the workflow job fails. Requiring the workflow job blocks that merge.
+
+The action posts the `action-review` commit status only on the head commit. When the test merge commit has its own statuses, GitHub evaluates required checks on that merge commit.
+
+GitHub can then leave `action-review` expected on the merge commit and block the merge even when the head commit's `action-review` commit status is `success`. See [GitHub's troubleshooting for required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 
 The token needs `contents: read`, `pull-requests: write`, and `statuses: write`. See [GitHub's workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
-On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the workflow job for that skip. The action cannot post the `action-review` commit status with that token. A failed reviewer request or a failed status write on a same-repo pull request still fails the workflow job.
+On a fork pull request, GitHub issues a read-only token. The action skips reviewer requests without failing the workflow job for that skip. The action cannot post the `action-review` commit status with that token. Merging a fork pull request needs a bypass. A failed reviewer request or a failed status write on a same-repo pull request still fails the workflow job.
 
 An edited review does not run the action. Dismissing a review does, so a cleared approval sets the `action-review` commit status to `pending` again.
 
