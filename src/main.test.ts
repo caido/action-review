@@ -906,7 +906,8 @@ describe("base branch configuration and job result", () => {
         body: {
           state: "pending",
           context: "action-review",
-          description: "The action has not finished evaluating the head commit.",
+          description:
+            "The action has not finished evaluating the head commit.",
         },
       }),
       expect.objectContaining({
@@ -914,7 +915,8 @@ describe("base branch configuration and job result", () => {
         body: {
           state: "pending",
           context: "action-review",
-          description: "The action has not finished evaluating the head commit.",
+          description:
+            "The action has not finished evaluating the head commit.",
         },
       }),
     ]);
