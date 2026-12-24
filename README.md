@@ -110,7 +110,7 @@ On a fork pull request, GitHub issues a read-only token. A private repository ca
 
 A failed status write on a fork pull request does not fail the workflow job. A failed reviewer request or a failed status write on a same-repo pull request still fails the workflow job. See [GitHub's fork policy for private repositories](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
 
-An edited review does not run the action. Dismissing a review does, so a cleared approval sets the `action-review` commit status to `pending` again.
+An edited review does not run the action. Dismissing a review does. On a same-repo pull request, a cleared approval sets the `action-review` commit status to `pending` again.
 
 Pin `caido/action-review` to a commit SHA when you need a fixed build. `@main` tracks the default branch.
 
