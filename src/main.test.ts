@@ -837,8 +837,7 @@ describe("base branch configuration and job result", () => {
       body: {
         state: "pending",
         context: "action-review",
-        description:
-          "The action has not finished evaluating the head commit.",
+        description: "The action has not finished evaluating the head commit.",
       },
     });
   });
@@ -851,7 +850,9 @@ describe("base branch configuration and job result", () => {
     await runMain(url);
 
     const paths = hits.map((hit) => `${hit.method} ${hit.path}`);
-    expect(paths.indexOf("POST /repos/acme/widgets/statuses/abc123")).toBeLessThan(
+    expect(
+      paths.indexOf("POST /repos/acme/widgets/statuses/abc123"),
+    ).toBeLessThan(
       paths.indexOf(
         "GET /repos/acme/widgets/contents/.github%2Faction-review.yml?ref=base123",
       ),
@@ -860,8 +861,7 @@ describe("base branch configuration and job result", () => {
       body: {
         state: "pending",
         context: "action-review",
-        description:
-          "The action has not finished evaluating the head commit.",
+        description: "The action has not finished evaluating the head commit.",
       },
     });
   });
@@ -906,8 +906,7 @@ describe("base branch configuration and job result", () => {
         body: {
           state: "pending",
           context: "action-review",
-          description:
-            "The action has not finished evaluating the head commit.",
+          description: "The action has not finished evaluating the head commit.",
         },
       }),
       expect.objectContaining({
@@ -915,8 +914,7 @@ describe("base branch configuration and job result", () => {
         body: {
           state: "pending",
           context: "action-review",
-          description:
-            "The action has not finished evaluating the head commit.",
+          description: "The action has not finished evaluating the head commit.",
         },
       }),
     ]);

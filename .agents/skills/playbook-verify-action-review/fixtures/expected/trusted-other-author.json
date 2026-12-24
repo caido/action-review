@@ -36,9 +36,7 @@
     "method": "POST",
     "path": "/repos/acme/widgets/pulls/1/requested_reviewers",
     "body": {
-      "reviewers": [
-        "ann"
-      ]
+      "reviewers": ["ann"]
     }
   },
   {

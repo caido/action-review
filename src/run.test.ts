@@ -1404,8 +1404,7 @@ groups: []
       {
         sha: parseCommitSha("abc123"),
         state: "pending",
-        description:
-          "The action has not finished evaluating the head commit.",
+        description: "The action has not finished evaluating the head commit.",
       },
     ]);
   });
@@ -1424,8 +1423,7 @@ groups: []
       {
         sha: parseCommitSha("abc123"),
         state: "pending",
-        description:
-          "The action has not finished evaluating the head commit.",
+        description: "The action has not finished evaluating the head commit.",
       },
     ]);
   });
@@ -1439,8 +1437,7 @@ groups: []
       {
         sha: parseCommitSha("abc123"),
         state: "pending",
-        description:
-          "The action has not finished evaluating the head commit.",
+        description: "The action has not finished evaluating the head commit.",
       },
       {
         sha: parseCommitSha("abc123"),
