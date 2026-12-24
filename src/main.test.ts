@@ -80,9 +80,7 @@ describe("README", () => {
     expect(readme).toContain(
       "The action posts the `action-review` commit status only on the head commit.",
     );
-    expect(readme).toContain(
-      "Merging a fork pull request needs a bypass.",
-    );
+    expect(readme).toContain("Merging a fork pull request needs a bypass.");
     expect(readme).not.toContain("checks: write");
     expect(readme).toContain("base branch");
     expect(readme).toContain("uses: caido/action-review@main");
