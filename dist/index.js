@@ -17385,6 +17385,9 @@ function info(message) {
 }
 
 // src/domain.ts
+function isCommitSha(input) {
+	return input.length > 0;
+}
 const HUMAN_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const BOT_SUFFIX = "[bot]";
 function isLogin(input) {
@@ -17410,6 +17413,7 @@ function isReviewState(input) {
 		default: return false;
 	}
 }
+const PENDING_EVALUATION_SUMMARY = "The action has not finished evaluating the head commit.";
 const FAILURE_SUMMARY = "No code owner has approved the head commit.";
 const SUCCESS_SUMMARY = "A code owner has approved the head commit.";
 const FALLBACK_FAILURE_SUMMARY = "The next lower-priority group has not approved the head commit.";
@@ -21151,7 +21155,7 @@ function parseLogin(value, label) {
 }
 function parseCommitId(value) {
 	if (value === null) return null;
-	if (typeof value === "string" && value.length > 0) return value;
+	if (typeof value === "string" && isCommitSha(value)) return value;
 	throw new Error("A review is missing commit_id.");
 }
 function readReviews(value) {
@@ -21180,7 +21184,7 @@ function parseRepoFullName(value, label) {
 	return value.full_name;
 }
 function parseSha(value, label) {
-	if (typeof value !== "string" || value.length === 0) throw new Error(`${label} is missing.`);
+	if (typeof value !== "string" || !isCommitSha(value)) throw new Error(`${label} is missing.`);
 	return value;
 }
 function parseHeadRepo(head) {
@@ -21300,6 +21304,20 @@ function createGitHub(input) {
 				});
 			} catch (caught) {
 				throw explain(caught, "POST", `repos/${owner}/${repo}/pulls/${pullNumber}/requested_reviewers`);
+			}
+		},
+		async createCommitStatus(query) {
+			try {
+				await octokit.rest.repos.createCommitStatus({
+					owner,
+					repo,
+					sha: query.sha,
+					state: query.state,
+					context: "action-review",
+					description: query.description.slice(0, 140)
+				});
+			} catch (caught) {
+				throw explain(caught, "POST", `repos/${owner}/${repo}/statuses/${query.sha}`);
 			}
 		}
 	};
@@ -28185,7 +28203,7 @@ function buildConclusion(input) {
 	});
 	if (input.config.groups.length === 0) {
 		if (missingBots.length > 0) return {
-			conclusion: "failure",
+			conclusion: "pending",
 			summary: buildBotFailureSummary(missingBots)
 		};
 		if (input.config.bots.length > 0) return {
@@ -28208,7 +28226,7 @@ function buildConclusion(input) {
 		};
 	}
 	if (soloAuthor) return {
-		conclusion: "failure",
+		conclusion: "pending",
 		summary: buildBotFailureSummary(missingBots)
 	};
 	if (humanApproved && missingBots.length === 0) {
@@ -28230,23 +28248,37 @@ function buildConclusion(input) {
 		};
 	}
 	if (!humanApproved) return {
-		conclusion: "failure",
+		conclusion: "pending",
 		summary: fallback ? FALLBACK_FAILURE_SUMMARY : FAILURE_SUMMARY
 	};
 	return {
-		conclusion: "failure",
+		conclusion: "pending",
 		summary: buildBotFailureSummary(missingBots)
 	};
 }
-function buildFailingStep(input) {
-	const missingBots = getMissingBots(input);
-	if (input.config.groups.length === 0) return input.summary;
-	if (isSoloAuthor({
-		config: input.config,
-		authorLogin: input.pullRequest.authorLogin
-	})) return input.summary;
-	if (!isHumanApproved(input) && missingBots.length > 0) return `${input.summary} ${buildBotFailureSummary(missingBots)}`;
-	return input.summary;
+function buildCommitStatusWriteError(input) {
+	if (input.pullRequest.fork) return void 0;
+	return {
+		kind: "error",
+		message: input.caught instanceof Error ? input.caught.message : "The commit status write failed.",
+		chain: input.chain
+	};
+}
+async function createCommitStatus(input) {
+	try {
+		await input.github.createCommitStatus({
+			sha: input.pullRequest.headSha,
+			state: input.state,
+			description: input.description
+		});
+		return;
+	} catch (caught) {
+		return buildCommitStatusWriteError({
+			pullRequest: input.pullRequest,
+			caught,
+			chain: input.chain
+		});
+	}
 }
 async function run(input) {
 	const pullRequestLines = buildPullRequestChainLines(input.pullRequest);
@@ -28255,11 +28287,14 @@ async function run(input) {
 		message: "The pull request number must be a positive integer.",
 		chain: pullRequestLines
 	};
-	if (input.pullRequest.headSha.length === 0) return {
-		kind: "error",
-		message: "The pull request head SHA is missing.",
+	const openingError = await createCommitStatus({
+		github: input.github,
+		pullRequest: input.pullRequest,
+		state: "pending",
+		description: PENDING_EVALUATION_SUMMARY,
 		chain: pullRequestLines
-	};
+	});
+	if (openingError !== void 0) return openingError;
 	const parsed = parseConfig(input.configurationText);
 	if (parsed.kind === "error") return {
 		...parsed,
@@ -28278,13 +28313,23 @@ async function run(input) {
 			config: parsed.config,
 			pullRequest: input.pullRequest
 		});
-		if (check.conclusion === "success") return {
-			kind: "completed",
-			conclusion: "success",
-			summary: check.summary,
-			requested: [],
-			chain
-		};
+		if (check.conclusion === "success") {
+			const statusError = await createCommitStatus({
+				github: input.github,
+				pullRequest: input.pullRequest,
+				state: "success",
+				description: check.summary,
+				chain
+			});
+			if (statusError !== void 0) return statusError;
+			return {
+				kind: "completed",
+				conclusion: "success",
+				summary: check.summary,
+				requested: [],
+				chain
+			};
+		}
 		return {
 			...planned,
 			chain
@@ -28304,24 +28349,20 @@ async function run(input) {
 		config: parsed.config,
 		pullRequest: input.pullRequest
 	});
-	if (outcome.conclusion === "success") return {
+	const statusError = await createCommitStatus({
+		github: input.github,
+		pullRequest: input.pullRequest,
+		state: outcome.conclusion,
+		description: outcome.summary,
+		chain
+	});
+	if (statusError !== void 0) return statusError;
+	return {
 		kind: "completed",
-		conclusion: "success",
+		conclusion: outcome.conclusion,
 		summary: outcome.summary,
 		requested,
 		chain
-	};
-	return {
-		kind: "completed",
-		conclusion: "failure",
-		summary: outcome.summary,
-		requested,
-		chain,
-		failingStep: buildFailingStep({
-			config: parsed.config,
-			pullRequest: input.pullRequest,
-			summary: outcome.summary
-		})
 	};
 }
 function reportRun(result, report) {
@@ -28335,10 +28376,6 @@ function reportRun(result, report) {
 	}
 	report.note(result.summary);
 	for (const login of result.requested) report.note(`Requested ${login}.`);
-	if (result.conclusion === "failure") report.fail(buildFailureOutput({
-		chain: result.chain,
-		failingStep: result.failingStep
-	}));
 }
 
 // src/main.ts
@@ -28389,7 +28426,22 @@ async function main() {
 			number
 		});
 		const pullRequest = await github.getPullRequest();
+		const chain = buildPullRequestChainLines(pullRequest);
 		try {
+			const openingError = await createCommitStatus({
+				github,
+				pullRequest,
+				state: "pending",
+				description: PENDING_EVALUATION_SUMMARY,
+				chain
+			});
+			if (openingError !== void 0) {
+				reportRun(openingError, {
+					fail: setFailed,
+					note: info
+				});
+				return;
+			}
 			const configurationText = await github.getConfiguration({
 				path: configurationPath,
 				ref: pullRequest.baseSha
@@ -28405,7 +28457,6 @@ async function main() {
 			});
 		} catch (caught) {
 			const message = caught instanceof Error ? caught.message : "The action failed.";
-			const chain = buildPullRequestChainLines(pullRequest);
 			for (const line of chain) info(line);
 			setFailed(buildFailureOutput({
 				chain,

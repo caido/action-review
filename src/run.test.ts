@@ -9,6 +9,7 @@ import {
   type SubmittedReview,
   isAccountLogin,
   isLogin,
+  parseCommitSha,
   sameLogin,
 } from "./domain.js";
 import { reportRun, run } from "./run.js";
@@ -52,8 +53,8 @@ function createPullRequest(
     number: input.number ?? 1,
     draft: input.draft ?? false,
     authorLogin: accountLogin(input.authorLogin ?? "zed"),
-    headSha: input.headSha ?? "abc123",
-    baseSha: input.baseSha ?? "base123",
+    headSha: parseCommitSha(input.headSha ?? "abc123"),
+    baseSha: parseCommitSha(input.baseSha ?? "base123"),
     fork: input.fork ?? false,
     requestedReviewers: (input.requestedReviewers ?? []).map(accountLogin),
     reviews: input.reviews ?? [],
@@ -63,7 +64,11 @@ function createPullRequest(
 function createHistory(initial: PullRequest) {
   let current = initial;
   const requestCalls: Login[][] = [];
+  const statusCalls: Parameters<GitHub["createCommitStatus"]>[0][] = [];
   const github: GitHub = {
+    async createCommitStatus(input) {
+      statusCalls.push(input);
+    },
     async requestReviewers({ reviewers }) {
       requestCalls.push([...reviewers]);
       const requestedReviewers = [...current.requestedReviewers];
@@ -81,6 +86,7 @@ function createHistory(initial: PullRequest) {
   return {
     github,
     requestCalls,
+    statusCalls,
     pullRequest: () => current,
     setDraft(draft: boolean) {
       current = { ...current, draft };
@@ -95,7 +101,7 @@ function createHistory(initial: PullRequest) {
       current = { ...current, reviews: [...current.reviews, review] };
     },
     setHead(headSha: string) {
-      current = { ...current, headSha };
+      current = { ...current, headSha: parseCommitSha(headSha) };
     },
   };
 }
@@ -128,7 +134,7 @@ describe("staged reviewer requests", () => {
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [login("ann")],
     });
@@ -145,18 +151,18 @@ describe("staged reviewer requests", () => {
       login: login("bob"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const advanced = await requestCurrentStage(history);
 
     expect(advanced).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       requested: [login("eve")],
     });
     expect(history.requestCalls).toEqual([[login("bob")], [login("eve")]]);
   });
 
-  it("fails the action-review check until a code owner approves", async () => {
+  it("keeps the action-review status pending until a code owner approves", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
     const failures: string[] = [];
     const report = {
@@ -170,31 +176,30 @@ describe("staged reviewer requests", () => {
 
     const waiting = await requestCurrentStage(history);
     reportRun(waiting, report);
-    expect(failures).toHaveLength(1);
-    expect(failures[0]).toContain("Head commit: abc123");
-    expect(failures[0]).toContain(
-      "Failing step: No code owner has approved the head commit.",
-    );
+    expect(waiting).toMatchObject({ conclusion: "pending" });
+    expect(history.statusCalls.at(-1)).toEqual({
+      sha: "abc123",
+      state: "pending",
+      description: "No code owner has approved the head commit.",
+    });
+    expect(failures).toEqual([]);
 
     history.addReview({
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const ownersRequested = await requestCurrentStage(history);
     reportRun(ownersRequested, report);
-    expect(ownersRequested).toMatchObject({ conclusion: "failure" });
-    expect(failures).toHaveLength(2);
-    expect(failures[1]).toContain(
-      "Failing step: No code owner has approved the head commit.",
-    );
+    expect(ownersRequested).toMatchObject({ conclusion: "pending" });
+    expect(failures).toEqual([]);
 
     history.addReview({
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await requestCurrentStage(history);
     const afterApproval: string[] = [];
@@ -211,6 +216,11 @@ describe("staged reviewer requests", () => {
       conclusion: "success",
       summary: "A code owner has approved the head commit.",
       requested: [],
+    });
+    expect(history.statusCalls.at(-1)).toEqual({
+      sha: "abc123",
+      state: "success",
+      description: "A code owner has approved the head commit.",
     });
     expect(afterApproval).toEqual([]);
   });
@@ -233,7 +243,7 @@ describe("staged reviewer requests", () => {
 
     const result = await requestCurrentStage(history);
 
-    expect(result).toMatchObject({ conclusion: "failure", requested: [] });
+    expect(result).toMatchObject({ conclusion: "pending", requested: [] });
     expect(history.requestCalls).toEqual([]);
   });
 
@@ -285,7 +295,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const second = await run({
       configurationText: text,
@@ -303,19 +313,19 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: login("ann"),
       state: "COMMENTED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await requestCurrentStage(history);
 
     expect(result).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       requested: [login("dee")],
     });
     expect(history.requestCalls).toEqual([[login("dee")]]);
@@ -329,13 +339,13 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: login("ann"),
       state: "CHANGES_REQUESTED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     await requestCurrentStage(history);
@@ -349,7 +359,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await requestCurrentStage(history);
@@ -367,7 +377,7 @@ groups:
       login: login("ann"),
       state: "DISMISSED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     await requestCurrentStage(history);
@@ -381,7 +391,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const text = `
 groups:
@@ -436,6 +446,9 @@ groups:
     const history = createHistory(createPullRequest());
     const calls: string[] = [];
     const github: GitHub = {
+      async createCommitStatus() {
+        return undefined;
+      },
       async requestReviewers() {
         calls.push("request");
       },
@@ -510,7 +523,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -519,7 +532,7 @@ groups:
     });
 
     expect(waiting).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       requested: [login("dee")],
     });
     expect(approved).toMatchObject({
@@ -542,7 +555,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const approved = await run({
@@ -563,7 +576,7 @@ groups:
     });
     expect(pushed).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [login("dee")],
     });
@@ -581,13 +594,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "def456",
+      commitId: parseCommitSha("def456"),
     });
     history.addReview({
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await run({
@@ -597,7 +610,7 @@ groups:
     });
 
     expect(result).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
   });
@@ -614,13 +627,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: login("dee"),
       state: "CHANGES_REQUESTED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await run({
@@ -630,12 +643,12 @@ groups:
     });
 
     expect(result).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
   });
 
-  it("fails when a required bot has no APPROVED review on the head commit", async () => {
+  it("stays pending when a required bot has no APPROVED review on the head commit", async () => {
     const text = `
 bots:
   - coderabbitai[bot]
@@ -651,7 +664,7 @@ groups:
           login: accountLogin("coderabbitai[bot]"),
           state: "COMMENTED",
           submittedAt: "2026-12-02T00:00:00Z",
-          commitId: "abc123",
+          commitId: parseCommitSha("abc123"),
         },
       ],
       [
@@ -659,7 +672,7 @@ groups:
           login: accountLogin("coderabbitai[bot]"),
           state: "APPROVED",
           submittedAt: "2026-12-02T00:00:00Z",
-          commitId: "old123",
+          commitId: parseCommitSha("old123"),
         },
       ],
     ];
@@ -671,7 +684,7 @@ groups:
           login: login("dee"),
           state: "APPROVED",
           submittedAt: "2026-12-01T00:00:00Z",
-          commitId: "abc123",
+          commitId: parseCommitSha("abc123"),
         });
         return run({
           configurationText: text,
@@ -684,19 +697,19 @@ groups:
     expect(results.map(toResultWithoutLogFields)).toEqual([
       {
         kind: "completed",
-        conclusion: "failure",
+        conclusion: "pending",
         summary: "coderabbitai[bot] has not approved the head commit.",
         requested: [],
       },
       {
         kind: "completed",
-        conclusion: "failure",
+        conclusion: "pending",
         summary: "coderabbitai[bot] has not approved the head commit.",
         requested: [],
       },
       {
         kind: "completed",
-        conclusion: "failure",
+        conclusion: "pending",
         summary: "coderabbitai[bot] has not approved the head commit.",
         requested: [],
       },
@@ -718,13 +731,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const oneMissing = await run({
@@ -736,7 +749,7 @@ groups:
       login: accountLogin("dependabot[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -745,7 +758,7 @@ groups:
     });
 
     expect(oneMissing).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "dependabot[bot] has not approved the head commit.",
     });
     expect(approved).toMatchObject({
@@ -773,7 +786,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const lower = await run({
       configurationText: text,
@@ -784,7 +797,7 @@ groups:
       login: login("cie"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     const stale = await run({
       configurationText: text,
@@ -795,7 +808,7 @@ groups:
       login: login("cie"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -805,13 +818,13 @@ groups:
 
     expect(lower).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
     expect(stale).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
@@ -839,7 +852,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const lower = await run({
       configurationText: text,
@@ -850,7 +863,7 @@ groups:
       login: login("eve"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -859,7 +872,7 @@ groups:
     });
 
     expect(lower).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
     expect(approved).toMatchObject({
@@ -884,13 +897,13 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     history.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const stale = await run({
       configurationText: text,
@@ -901,7 +914,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -910,7 +923,7 @@ groups:
     });
 
     expect(stale).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
     expect(approved).toMatchObject({
@@ -939,13 +952,13 @@ groups:
       login: login("Corb3nik"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     history.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const own = await run({
       configurationText: text,
@@ -956,7 +969,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-03T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -966,7 +979,7 @@ groups:
 
     expect(own).toMatchObject({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
@@ -1048,12 +1061,12 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await requestCurrentStage(history);
 
     expect(waiting).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [login("ann")],
     });
@@ -1064,14 +1077,14 @@ groups:
     });
   });
 
-  it("skips reviewer requests on a fork pull request and still fails without approval", async () => {
+  it("skips reviewer requests on a fork pull request and stays pending without approval", async () => {
     const history = createHistory(createPullRequest({ number: 1, fork: true }));
 
     const result = await requestCurrentStage(history);
 
     expect(toResultWithoutLogFields(result)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
       requested: [],
     });
@@ -1084,7 +1097,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const result = await requestCurrentStage(history);
@@ -1112,7 +1125,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
 
     const botOnly = await run({
@@ -1124,7 +1137,7 @@ groups:
       login: login("dee"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const both = await run({
       configurationText: text,
@@ -1133,7 +1146,7 @@ groups:
     });
 
     expect(botOnly).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "No code owner has approved the head commit.",
     });
     expect(both).toMatchObject({
@@ -1164,7 +1177,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     const stale = await run({
       configurationText: text,
@@ -1175,7 +1188,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -1185,13 +1198,13 @@ groups:
 
     expect(toResultWithoutLogFields(waiting)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
     expect(toResultWithoutLogFields(stale)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
@@ -1221,7 +1234,7 @@ groups:
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const botOnly = await run({
       configurationText: text,
@@ -1232,7 +1245,7 @@ groups:
       login: login("ann"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const approved = await run({
       configurationText: text,
@@ -1241,7 +1254,7 @@ groups:
     });
 
     expect(botOnly).toMatchObject({
-      conclusion: "failure",
+      conclusion: "pending",
       summary:
         "The next lower-priority group has not approved the head commit.",
     });
@@ -1301,7 +1314,7 @@ groups: []
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-01T00:00:00Z",
-      commitId: "old123",
+      commitId: parseCommitSha("old123"),
     });
     const stale = await run({
       configurationText: text,
@@ -1312,13 +1325,13 @@ groups: []
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     botHistory.addReview({
       login: accountLogin("coderabbitai[bot]"),
       state: "APPROVED",
       submittedAt: "2026-12-02T00:00:00Z",
-      commitId: "abc123",
+      commitId: parseCommitSha("abc123"),
     });
     const humanApproved = await run({
       configurationText: text,
@@ -1333,19 +1346,19 @@ groups: []
 
     expect(toResultWithoutLogFields(humanWaiting)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
     expect(toResultWithoutLogFields(botAuthorWaiting)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
     expect(toResultWithoutLogFields(stale)).toEqual({
       kind: "completed",
-      conclusion: "failure",
+      conclusion: "pending",
       summary: "coderabbitai[bot] has not approved the head commit.",
       requested: [],
     });
@@ -1363,5 +1376,74 @@ groups: []
     });
     expect(humanHistory.requestCalls).toEqual([]);
     expect(botHistory.requestCalls).toEqual([]);
+  });
+
+  it("posts a pending status before a reviewer request that fails", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+    const github: GitHub = {
+      createCommitStatus: (input) => history.github.createCommitStatus(input),
+      async requestReviewers() {
+        throw new Error(
+          "GitHub responded 503 for POST repos/acme/widgets/pulls/1/requested_reviewers.",
+        );
+      },
+    };
+
+    const result = await run({
+      configurationText,
+      pullRequest: history.pullRequest(),
+      github,
+    });
+
+    expect(toResultWithoutLogFields(result)).toEqual({
+      kind: "error",
+      message:
+        "GitHub responded 503 for POST repos/acme/widgets/pulls/1/requested_reviewers.",
+    });
+    expect(history.statusCalls).toEqual([
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description: "The action has not finished evaluating the head commit.",
+      },
+    ]);
+  });
+
+  it("posts a pending status when the configuration is invalid", async () => {
+    const history = createHistory(createPullRequest());
+
+    const result = await run({
+      configurationText: "mode: human-or-bot\n",
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(toResultWithoutLogFields(result)).toMatchObject({ kind: "error" });
+    expect(history.statusCalls).toEqual([
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description: "The action has not finished evaluating the head commit.",
+      },
+    ]);
+  });
+
+  it("replaces the opening pending status with the evaluated status", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+
+    await requestCurrentStage(history);
+
+    expect(history.statusCalls).toEqual([
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description: "The action has not finished evaluating the head commit.",
+      },
+      {
+        sha: parseCommitSha("abc123"),
+        state: "pending",
+        description: "No code owner has approved the head commit.",
+      },
+    ]);
   });
 });

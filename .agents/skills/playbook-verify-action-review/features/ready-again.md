@@ -51,9 +51,9 @@ cp "${SKILL}/fixtures/ready-requested.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/ready-again/scratch" \
   --evidence "${EVIDENCE}/ready-again" \
   --label "again"
-test "$(cat "${EVIDENCE}/ready-again/first.exit")" = "1"
-test "$(cat "${EVIDENCE}/ready-again/draft.exit")" = "1"
-test "$(cat "${EVIDENCE}/ready-again/again.exit")" = "1"
+test "$(cat "${EVIDENCE}/ready-again/first.exit")" = "0"
+test "$(cat "${EVIDENCE}/ready-again/draft.exit")" = "0"
+test "$(cat "${EVIDENCE}/ready-again/again.exit")" = "0"
 grep -q "Requested ann." "${EVIDENCE}/ready-again/first.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/ready-again.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"

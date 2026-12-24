@@ -1,12 +1,12 @@
 # Pass a trusted-bot author
 
-When the pull request author is a login in `trusted-bots`, the action requests no username. The `action-review` job passes without a human approval and without a bot approval. Any other author keeps the existing reviewer request and approval requirements.
+When the pull request author is a login in `trusted-bots`, the action requests no username. The `action-review` commit status is `success` without a human approval and without a bot approval. Any other author keeps the existing reviewer request and approval requirements.
 
 ## Sub-features
 
-- `trusted-author` passes when `renovate[bot]` opens the pull request and no reviewer has approved.
-- `other-author` still requests `ann` and fails when `zed` opens the pull request under the same configuration.
-- `untrusted-bot` still requests `ann` and fails when `renovate[bot]` opens the pull request and `trusted-bots` is unset.
+- `trusted-author` posts a `success` `action-review` commit status when `renovate[bot]` opens the pull request and no reviewer has approved.
+- `other-author` still requests `ann` and posts a `pending` `action-review` commit status when `zed` opens the pull request under the same configuration.
+- `untrusted-bot` still requests `ann` and posts a `pending` `action-review` commit status when `renovate[bot]` opens the pull request and `trusted-bots` is unset.
 
 ## How to get to it (user POV)
 
@@ -70,7 +70,7 @@ fi
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/trusted-bot.json"
 ```
 
-- **Other author.** Copy `fixtures/baseline.json`. The exit code is 1, stdout contains `Requested ann.` and `No code owner has approved the head commit.`, and the log matches `fixtures/expected/trusted-other-author.json`.
+- **Other author.** Copy `fixtures/baseline.json`. The exit code is 0, stdout contains `Requested ann.` and `No code owner has approved the head commit.`, and the log matches `fixtures/expected/trusted-other-author.json`.
 
 ```bash
 set -euo pipefail
@@ -84,13 +84,13 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/trusted-bot/scratch" \
   --evidence "${EVIDENCE}/trusted-bot" \
   --label "other-author"
-test "$(cat "${EVIDENCE}/trusted-bot/other-author.exit")" = "1"
+test "$(cat "${EVIDENCE}/trusted-bot/other-author.exit")" = "0"
 grep -F -q "Requested ann." "${EVIDENCE}/trusted-bot/other-author.stdout"
 grep -F -q "No code owner has approved the head commit." "${EVIDENCE}/trusted-bot/other-author.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/trusted-other-author.json"
 ```
 
-- **Untrusted bot.** Stop the trusted stand-in, start Launch with the default configuration, and copy `fixtures/author-renovate.json`. The exit code is 1, stdout contains `Requested ann.`, and the log matches `fixtures/expected/ready.json`. Restore the baseline fixture after this recipe.
+- **Untrusted bot.** Stop the trusted stand-in, start Launch with the default configuration, and copy `fixtures/author-renovate.json`. The exit code is 0, stdout contains `Requested ann.`, and the log matches `fixtures/expected/ready.json`. Restore the baseline fixture after this recipe.
 
 ```bash
 set -euo pipefail
@@ -116,7 +116,7 @@ cp "${SKILL}/fixtures/event.json" "${EVIDENCE}/trusted-bot/scratch/event.json"
   --workspace "${EVIDENCE}/trusted-bot/scratch" \
   --evidence "${EVIDENCE}/trusted-bot" \
   --label "untrusted-bot"
-test "$(cat "${EVIDENCE}/trusted-bot/untrusted-bot.exit")" = "1"
+test "$(cat "${EVIDENCE}/trusted-bot/untrusted-bot.exit")" = "0"
 grep -F -q "Requested ann." "${EVIDENCE}/trusted-bot/untrusted-bot.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/ready.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
@@ -125,5 +125,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ## Gotchas
 
 - The default Launch configuration lists no `trusted-bots`. This recipe starts the stand-in with `fixtures/action-review-trusted.yml`.
-- Exit code 1 is the expected waiting result for any author who is not a trusted bot. `run-action.sh` still exits 0 after it records that code.
+- A waiting `action-review` commit status still exits 0 for any author who is not a trusted bot. Assert the request log for the `pending` `action-review` commit status.
 - After this recipe, run Cleanup and Launch before a recipe that expects the default configuration.

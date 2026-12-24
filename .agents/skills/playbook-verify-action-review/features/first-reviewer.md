@@ -24,7 +24,7 @@ Preconditions:
 - The stand-in is listening on port 41731.
 - No other drive is using `evidence/fixture.json`.
 
-- **Ready.** Copy the baseline fixture and run the action. The exit code is 1, stdout contains `Requested ann.` and `No code owner has approved the head commit.`, and the log matches `fixtures/expected/ready.json`.
+- **Ready.** Copy the baseline fixture and run the action. The exit code is 0, stdout contains `Requested ann.` and `No code owner has approved the head commit.`, and the log matches `fixtures/expected/ready.json`.
 
 ```bash
 set -euo pipefail
@@ -41,13 +41,13 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/first-reviewer/scratch" \
   --evidence "${EVIDENCE}/first-reviewer" \
   --label "ready"
-test "$(cat "${EVIDENCE}/first-reviewer/ready.exit")" = "1"
+test "$(cat "${EVIDENCE}/first-reviewer/ready.exit")" = "0"
 grep -q "Requested ann." "${EVIDENCE}/first-reviewer/ready.stdout"
 grep -q "No code owner has approved the head commit." "${EVIDENCE}/first-reviewer/ready.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/ready.json"
 ```
 
-- **Draft.** Copy `fixtures/draft.json` and run again. The exit code is 1 and the log matches `fixtures/expected/draft.json`.
+- **Draft.** Copy `fixtures/draft.json` and run again. The exit code is 0 and the log matches `fixtures/expected/draft.json`.
 
 ```bash
 set -euo pipefail
@@ -61,7 +61,7 @@ cp "${SKILL}/fixtures/draft.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/first-reviewer/scratch" \
   --evidence "${EVIDENCE}/first-reviewer" \
   --label "draft"
-test "$(cat "${EVIDENCE}/first-reviewer/draft.exit")" = "1"
+test "$(cat "${EVIDENCE}/first-reviewer/draft.exit")" = "0"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/draft.json"
 ```
 
@@ -80,7 +80,7 @@ cp "${SKILL}/fixtures/event.json" "${EVIDENCE}/first-reviewer/scratch/event.json
   --workspace "${EVIDENCE}/first-reviewer/scratch" \
   --evidence "${EVIDENCE}/first-reviewer" \
   --label "author"
-test "$(cat "${EVIDENCE}/first-reviewer/author.exit")" = "1"
+test "$(cat "${EVIDENCE}/first-reviewer/author.exit")" = "0"
 grep -q "Requested bob." "${EVIDENCE}/first-reviewer/author.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/author.json"
 ```
@@ -100,7 +100,7 @@ cp "${SKILL}/fixtures/event-2.json" "${EVIDENCE}/first-reviewer/scratch/event.js
   --workspace "${EVIDENCE}/first-reviewer/scratch" \
   --evidence "${EVIDENCE}/first-reviewer" \
   --label "rotation"
-test "$(cat "${EVIDENCE}/first-reviewer/rotation.exit")" = "1"
+test "$(cat "${EVIDENCE}/first-reviewer/rotation.exit")" = "0"
 grep -q "Requested bob." "${EVIDENCE}/first-reviewer/rotation.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/rotation.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"

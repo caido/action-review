@@ -1,16 +1,16 @@
 # Pass the code owner check
 
-The `action-review` job fails until a code owner approves the head commit. The job result is the only `action-review` check, and the action exits non-zero until then.
+The `action-review` commit status stays `pending` until a code owner approves the head commit. The workflow job succeeds while that `action-review` commit status is `pending` or `success`.
 
 ## Sub-features
 
-- `waiting` fails while `dee` is requested and has not approved.
-- `approved` passes after `dee` approves the head commit and does not request another username.
-- `stale` fails when `dee` approved an earlier commit.
+- `waiting` posts a `pending` `action-review` commit status while `dee` is requested and has not approved.
+- `approved` posts a `success` `action-review` commit status after `dee` approves the head commit and does not request another username.
+- `stale` posts a `pending` `action-review` commit status when `dee` approved an earlier commit.
 
 ## How to get to it (user POV)
 
-- Look at the `action-review` check before a code owner approves the head commit.
+- Look at the `action-review` commit status before a code owner approves the head commit.
 - Approve the current head commit as a code owner.
 - Approve an earlier commit and leave the head commit without that approval.
 
@@ -22,7 +22,7 @@ Preconditions:
 - The stand-in is listening on port 41731.
 - Pull request 1 would request `dee` from the last group.
 
-- **Waiting.** Copy `fixtures/dee-requested.json`. The exit code is 1 and the log matches `fixtures/expected/code-owner-waiting.json`.
+- **Waiting.** Copy `fixtures/dee-requested.json`. The exit code is 0 and the log matches `fixtures/expected/code-owner-waiting.json`.
 
 ```bash
 set -euo pipefail
@@ -39,7 +39,7 @@ cp "${SKILL}/fixtures/dee-requested.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/code-owner/scratch" \
   --evidence "${EVIDENCE}/code-owner" \
   --label "waiting"
-test "$(cat "${EVIDENCE}/code-owner/waiting.exit")" = "1"
+test "$(cat "${EVIDENCE}/code-owner/waiting.exit")" = "0"
 grep -q "No code owner has approved the head commit." "${EVIDENCE}/code-owner/waiting.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/code-owner-waiting.json"
 ```
@@ -64,7 +64,7 @@ grep -q "A code owner has approved the head commit." "${EVIDENCE}/code-owner/app
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ```
 
-- **Stale.** Copy `fixtures/dee-stale.json`. The exit code is 1, stdout contains `No code owner has approved the head commit.`, and the log matches `fixtures/expected/code-owner-stale.json`.
+- **Stale.** Copy `fixtures/dee-stale.json`. The exit code is 0, stdout contains `No code owner has approved the head commit.`, and the log matches `fixtures/expected/code-owner-stale.json`.
 
 ```bash
 set -euo pipefail
@@ -78,7 +78,7 @@ cp "${SKILL}/fixtures/dee-stale.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/code-owner/scratch" \
   --evidence "${EVIDENCE}/code-owner" \
   --label "stale"
-test "$(cat "${EVIDENCE}/code-owner/stale.exit")" = "1"
+test "$(cat "${EVIDENCE}/code-owner/stale.exit")" = "0"
 grep -q "No code owner has approved the head commit." "${EVIDENCE}/code-owner/stale.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/code-owner-stale.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
@@ -86,5 +86,5 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 
 ## Gotchas
 
-- Exit code 1 is the expected waiting result. `run-action.sh` still exits 0 after it records that code.
-- A success check has no `Requested` line. Assert the exit code and the request log.
+- A waiting `action-review` commit status still exits 0. Assert the request log for the `pending` `action-review` commit status.
+- A `success` `action-review` commit status has no `Requested` line. Assert the exit code and the request log.

@@ -9,7 +9,7 @@ The action judges a pull request against `.github/action-review.yml` on the base
 ## How to get to it (user POV)
 
 - Open a pull request that edits `.github/action-review.yml`.
-- Wait for the `action-review` job.
+- Wait for the `action-review` commit status.
 
 ## Driving it with fake-github
 
@@ -19,7 +19,7 @@ Preconditions:
 - The stand-in is listening on port 41731.
 - The stand-in serves `fixtures/action-review.yml` at the base SHA.
 
-- **Workspace differs.** Copy `fixtures/workspace-action-review.yml` into the scratch workspace and run the action on the baseline fixture. The exit code is 1, stdout contains `Requested ann.`, and the log matches `fixtures/expected/ready.json`.
+- **Workspace differs.** Copy `fixtures/workspace-action-review.yml` into the scratch workspace and run the action on the baseline fixture. The exit code is 0, stdout contains `Requested ann.`, and the log matches `fixtures/expected/ready.json`.
 
 ```bash
 set -euo pipefail
@@ -36,7 +36,7 @@ cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
   --workspace "${EVIDENCE}/base-branch/scratch" \
   --evidence "${EVIDENCE}/base-branch" \
   --label "differs"
-test "$(cat "${EVIDENCE}/base-branch/differs.exit")" = "1"
+test "$(cat "${EVIDENCE}/base-branch/differs.exit")" = "0"
 grep -q "Requested ann." "${EVIDENCE}/base-branch/differs.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/ready.json"
 ```

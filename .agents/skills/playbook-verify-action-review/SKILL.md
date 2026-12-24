@@ -1,6 +1,6 @@
 ---
 name: playbook-verify-action-review
-description: "Drive the action-review GitHub Action against a local GitHub stand-in. Use when checking staged reviewer requests or the action-review job result."
+description: "Drive the action-review GitHub Action against a local GitHub stand-in. Use when checking staged reviewer requests or the action-review commit status."
 ---
 
 # Verify action-review
@@ -64,7 +64,7 @@ Read `features/README.md`, then follow one feature file. Each recipe starts from
 
 Evidence is written to `.agents/skills/playbook-verify-action-review/evidence/`. That directory is gitignored. Cleanup leaves it in place.
 
-A drive records the action stdout, stderr, and exit code, plus the stand-in's request log. Compare the log with `scripts/expect-requests.ts` and the expected file named in the feature. The comparison checks the username field `reviewers`, the verification token, and that no request dismisses a review or names a team.
+A drive records the action stdout, stderr, and exit code, plus the stand-in's request log. Compare the log with `scripts/expect-requests.ts` and the expected file named in the feature. The comparison checks the username field `reviewers`, the `action-review` commit status, the verification token, and that no request dismisses a review or names a team.
 
 ## PR proof
 

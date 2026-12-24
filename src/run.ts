@@ -20,12 +20,13 @@ import {
   FALLBACK_BOT_SUCCESS_SUMMARY,
   FALLBACK_FAILURE_SUMMARY,
   FALLBACK_SUCCESS_SUMMARY,
+  PENDING_EVALUATION_SUMMARY,
   REQUIRED_BOTS_SUCCESS_SUMMARY,
   SOLO_AUTHOR_SUCCESS_SUMMARY,
   SUCCESS_SUMMARY,
   TRUSTED_BOT_SUCCESS_SUMMARY,
   type AccountLogin,
-  type CheckConclusion,
+  type CommitStatusState,
   type Config,
   type GitHub,
   type Login,
@@ -142,7 +143,7 @@ function buildConclusion(input: {
   readonly config: Config;
   readonly pullRequest: PullRequest;
 }): {
-  readonly conclusion: CheckConclusion;
+  readonly conclusion: CommitStatusState;
   readonly summary: string;
 } {
   if (
@@ -166,7 +167,7 @@ function buildConclusion(input: {
   if (input.config.groups.length === 0) {
     if (missingBots.length > 0) {
       return {
-        conclusion: "failure",
+        conclusion: "pending",
         summary: buildBotFailureSummary(missingBots),
       };
     }
@@ -189,7 +190,7 @@ function buildConclusion(input: {
   }
   if (soloAuthor) {
     return {
-      conclusion: "failure",
+      conclusion: "pending",
       summary: buildBotFailureSummary(missingBots),
     };
   }
@@ -207,37 +208,50 @@ function buildConclusion(input: {
   }
   if (!humanApproved) {
     return {
-      conclusion: "failure",
+      conclusion: "pending",
       summary: fallback ? FALLBACK_FAILURE_SUMMARY : FAILURE_SUMMARY,
     };
   }
   return {
-    conclusion: "failure",
+    conclusion: "pending",
     summary: buildBotFailureSummary(missingBots),
   };
 }
 
-function buildFailingStep(input: {
-  readonly config: Config;
+function buildCommitStatusWriteError(input: {
   readonly pullRequest: PullRequest;
-  readonly summary: string;
-}): string {
-  const missingBots = getMissingBots(input);
-  if (input.config.groups.length === 0) {
-    return input.summary;
+  readonly caught: unknown;
+  readonly chain: readonly string[];
+}): Extract<RunResult, { kind: "error" }> | undefined {
+  if (input.pullRequest.fork) return undefined;
+  const message =
+    input.caught instanceof Error
+      ? input.caught.message
+      : "The commit status write failed.";
+  return { kind: "error", message, chain: input.chain };
+}
+
+export async function createCommitStatus(input: {
+  readonly github: GitHub;
+  readonly pullRequest: PullRequest;
+  readonly state: CommitStatusState;
+  readonly description: string;
+  readonly chain: readonly string[];
+}): Promise<Extract<RunResult, { kind: "error" }> | undefined> {
+  try {
+    await input.github.createCommitStatus({
+      sha: input.pullRequest.headSha,
+      state: input.state,
+      description: input.description,
+    });
+    return undefined;
+  } catch (caught: unknown) {
+    return buildCommitStatusWriteError({
+      pullRequest: input.pullRequest,
+      caught,
+      chain: input.chain,
+    });
   }
-  if (
-    isSoloAuthor({
-      config: input.config,
-      authorLogin: input.pullRequest.authorLogin,
-    })
-  ) {
-    return input.summary;
-  }
-  if (!isHumanApproved(input) && missingBots.length > 0) {
-    return `${input.summary} ${buildBotFailureSummary(missingBots)}`;
-  }
-  return input.summary;
 }
 
 export async function run(input: {
@@ -256,13 +270,14 @@ export async function run(input: {
       chain: pullRequestLines,
     };
   }
-  if (input.pullRequest.headSha.length === 0) {
-    return {
-      kind: "error",
-      message: "The pull request head SHA is missing.",
-      chain: pullRequestLines,
-    };
-  }
+  const openingError = await createCommitStatus({
+    github: input.github,
+    pullRequest: input.pullRequest,
+    state: "pending",
+    description: PENDING_EVALUATION_SUMMARY,
+    chain: pullRequestLines,
+  });
+  if (openingError !== undefined) return openingError;
   const parsed = parseConfig(input.configurationText);
   if (parsed.kind === "error") {
     return { ...parsed, chain: pullRequestLines };
@@ -281,6 +296,14 @@ export async function run(input: {
       pullRequest: input.pullRequest,
     });
     if (check.conclusion === "success") {
+      const statusError = await createCommitStatus({
+        github: input.github,
+        pullRequest: input.pullRequest,
+        state: "success",
+        description: check.summary,
+        chain,
+      });
+      if (statusError !== undefined) return statusError;
       return {
         kind: "completed",
         conclusion: "success",
@@ -310,26 +333,20 @@ export async function run(input: {
     config: parsed.config,
     pullRequest: input.pullRequest,
   });
-  if (outcome.conclusion === "success") {
-    return {
-      kind: "completed",
-      conclusion: "success",
-      summary: outcome.summary,
-      requested,
-      chain,
-    };
-  }
+  const statusError = await createCommitStatus({
+    github: input.github,
+    pullRequest: input.pullRequest,
+    state: outcome.conclusion,
+    description: outcome.summary,
+    chain,
+  });
+  if (statusError !== undefined) return statusError;
   return {
     kind: "completed",
-    conclusion: "failure",
+    conclusion: outcome.conclusion,
     summary: outcome.summary,
     requested,
     chain,
-    failingStep: buildFailingStep({
-      config: parsed.config,
-      pullRequest: input.pullRequest,
-      summary: outcome.summary,
-    }),
   };
 }
 
@@ -352,13 +369,5 @@ export function reportRun(
   report.note(result.summary);
   for (const login of result.requested) {
     report.note(`Requested ${login}.`);
-  }
-  if (result.conclusion === "failure") {
-    report.fail(
-      buildFailureOutput({
-        chain: result.chain,
-        failingStep: result.failingStep,
-      }),
-    );
   }
 }

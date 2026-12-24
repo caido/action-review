@@ -1,3 +1,16 @@
+export type CommitSha = string & { readonly __brand: "CommitSha" };
+
+export function isCommitSha(input: string): input is CommitSha {
+  return input.length > 0;
+}
+
+export function parseCommitSha(input: string): CommitSha {
+  if (!isCommitSha(input)) {
+    throw new Error(`Not a commit SHA: ${input}`);
+  }
+  return input;
+}
+
 export type AccountLogin = string & { readonly __brand: "AccountLogin" };
 export type Login = AccountLogin & { readonly __human: "Login" };
 
@@ -63,43 +76,40 @@ export type SubmittedReview = {
   readonly login: AccountLogin;
   readonly state: ReviewState;
   readonly submittedAt: string;
-  readonly commitId: string | null;
+  readonly commitId: CommitSha | null;
 };
 
 export type PullRequest = {
   readonly number: number;
   readonly draft: boolean;
   readonly authorLogin: AccountLogin;
-  readonly headSha: string;
-  readonly baseSha: string;
+  readonly headSha: CommitSha;
+  readonly baseSha: CommitSha;
   readonly fork: boolean;
   readonly requestedReviewers: readonly AccountLogin[];
   readonly reviews: readonly SubmittedReview[];
 };
 
-export type CheckConclusion = "success" | "failure";
+export type CommitStatusState = "success" | "pending";
 
 export type GitHub = {
   requestReviewers(input: {
     readonly reviewers: readonly Login[];
+  }): Promise<void>;
+  createCommitStatus(input: {
+    readonly sha: CommitSha;
+    readonly state: CommitStatusState;
+    readonly description: string;
   }): Promise<void>;
 };
 
 export type RunResult =
   | {
       readonly kind: "completed";
-      readonly conclusion: "success";
+      readonly conclusion: CommitStatusState;
       readonly summary: string;
       readonly requested: readonly Login[];
       readonly chain: readonly string[];
-    }
-  | {
-      readonly kind: "completed";
-      readonly conclusion: "failure";
-      readonly summary: string;
-      readonly requested: readonly Login[];
-      readonly chain: readonly string[];
-      readonly failingStep: string;
     }
   | {
       readonly kind: "error";
@@ -107,6 +117,8 @@ export type RunResult =
       readonly chain: readonly string[];
     };
 
+export const PENDING_EVALUATION_SUMMARY =
+  "The action has not finished evaluating the head commit.";
 export const FAILURE_SUMMARY = "No code owner has approved the head commit.";
 export const SUCCESS_SUMMARY = "A code owner has approved the head commit.";
 export const FALLBACK_FAILURE_SUMMARY =

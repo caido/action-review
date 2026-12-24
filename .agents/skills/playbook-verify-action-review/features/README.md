@@ -22,9 +22,9 @@ This directory is the maintained source for driving action-review. Read this ind
 ## Evidence and skip reporting
 
 - Record the action exit code, stdout, and the request log.
-- A passing `action-review` job exits 0. Every earlier state exits 1.
+- The workflow job exits 0 when the `action-review` commit status is `pending` or `success`. Real errors exit 1.
 - Stdout contains `No code owner has approved the head commit.` until a code owner approves that commit.
-- The request log includes a contents read of `.github/action-review.yml` at the base SHA, and it does not include a check-run publish.
+- The request log includes a `pending` `action-review` commit status on the fetched head commit before the configuration read, a contents read of `.github/action-review.yml` at the base SHA, the evaluated `action-review` commit status, and it does not include a check-run publish.
 - Report an unreachable recipe with the command and the unmet precondition.
 - Do not report a skipped recipe as verified through a different recipe.
 
@@ -38,9 +38,9 @@ Each feature file starts with an H1 and one paragraph of user-visible behavior. 
 
 - [Request the first reviewer](./first-reviewer.md) covers a ready pull request, a draft, the author, and rotation.
 - [Request the next stage](./next-stage.md) covers the request that follows an approval.
-- [Pass the code owner check](./code-owner-check.md) covers the failing job and the approval that passes it.
+- [Pass the code owner check](./code-owner-check.md) covers the pending `action-review` commit status and the approval that sets it to success.
 - [Return to ready](./ready-again.md) covers ready, draft, and ready without a duplicate request.
 - [Read the base branch configuration](./base-branch-config.md) covers a pull request whose workspace file differs from the base branch.
-- [Skip fork reviewer requests](./fork-review.md) covers a fork pull request that skips reviewer requests and still reports the job result.
+- [Skip fork reviewer requests](./fork-review.md) covers a fork pull request that skips reviewer requests and still tries to post the `action-review` commit status.
 - [Pass when the author is the only configured username](./solo-author.md) covers a pull request whose author is the only configured username.
 - [Pass a trusted-bot author](./trusted-bot.md) covers a pull request opened by a login in `trusted-bots`, and the existing requirements for every other author.
