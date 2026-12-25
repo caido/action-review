@@ -17496,7 +17496,7 @@ function isTrustedBotAuthor(input) {
 	return input.config.trustedBots.some((login) => sameLogin(login, input.authorLogin));
 }
 function isBotStageFinished(input) {
-	return input.config.bots.every((login) => isApproved({
+	return input.config.bots.every((login) => sameLogin(login, input.pullRequest.authorLogin) || isApproved({
 		reviews: input.pullRequest.reviews,
 		login,
 		headSha: input.pullRequest.headSha

@@ -44,4 +44,4 @@ Each feature file starts with an H1 and one paragraph of user-visible behavior. 
 - [Skip fork reviewer requests](./fork-review.md) covers a fork pull request that skips reviewer requests and still tries to post the `action-review` commit status.
 - [Pass when the author is the only configured username](./solo-author.md) covers a pull request whose author is the only configured username.
 - [Pass a trusted-bot author](./trusted-bot.md) covers a pull request opened by a login in `trusted-bots`, and the existing requirements for every other author.
-- [Wait for bot approvals](./wait-for-bots.md) covers a ready pull request that requests no username until every bot in `bots` has approved the head commit.
+- [Wait for bot approvals](./wait-for-bots.md) covers a ready pull request that requests no username until every bot in `bots`, other than the pull request author, has approved the head commit.

@@ -239,10 +239,7 @@ groups:
 
   it("keeps approval requirements when a required review bot opens the pull request", async () => {
     const history = buildHistory(
-      buildPullRequest({
-        authorLogin: "coderabbitai[bot]",
-        reviews: [botHeadApproval],
-      }),
+      buildPullRequest({ authorLogin: "coderabbitai[bot]" }),
     );
 
     const result = await run({
@@ -258,6 +255,40 @@ groups:
       requested: [parseLogin("ann")],
     });
     expect(history.requestCalls).toEqual([[parseLogin("ann")]]);
+  });
+
+  it("still waits for every other configured bot when a required review bot opens the pull request", async () => {
+    const history = buildHistory(
+      buildPullRequest({ authorLogin: "coderabbitai[bot]" }),
+    );
+
+    const result = await run({
+      configurationText: `
+bots:
+  - coderabbitai[bot]
+  - dependabot[bot]
+trusted-bots:
+  - renovate[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+  - priority: 2
+    reviewers:
+      - login: dee
+`,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(toResultWithoutLogFields(result)).toEqual({
+      kind: "completed",
+      conclusion: "pending",
+      summary: "No code owner has approved the head commit.",
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
   });
 
   it("rejects a human login and a repeated bot login in trusted-bots", async () => {

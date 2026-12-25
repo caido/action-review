@@ -44,7 +44,7 @@ describe("README", () => {
     expect(readme).toContain("bots:");
     expect(readme).toContain("stage 0");
     expect(readme).toContain(
-      "the action requests no username until every bot in `bots` has an `APPROVED` review on the head commit",
+      "the action requests no username until every bot in `bots`, other than the pull request author, has an `APPROVED` review on the head commit",
     );
     expect(readme).toContain("trusted-bots");
     expect(readme).toContain("coderabbitai[bot]");

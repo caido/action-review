@@ -1,10 +1,10 @@
 # Wait for bot approvals
 
-When `bots` lists one or more bot logins, a ready pull request gets no username request until every bot in `bots` has approved the head commit. After those approvals, the action requests one username from the lowest-priority group.
+When `bots` lists one or more bot logins, a ready pull request gets no username request until every bot in `bots`, other than the pull request author, has approved the head commit. After those approvals, the action requests one username from the lowest-priority group.
 
 ## Sub-features
 
-- `waiting` requests nobody while `coderabbitai[bot]` has not approved the head commit.
+- `waiting` requests no username while `coderabbitai[bot]` has not approved the head commit.
 - `bots-approved` requests `ann` after `coderabbitai[bot]` approves the head commit.
 - `next-dee` requests `dee` after `ann` approves the head commit.
 
@@ -12,7 +12,7 @@ When `bots` lists one or more bot logins, a ready pull request gets no username 
 
 - List one or more bot logins in `bots` in `.github/action-review.yml`.
 - Mark a pull request ready for review.
-- Wait for each configured bot to approve the head commit.
+- Wait for each configured bot, other than the pull request author, to approve the head commit.
 - Approve the pull request as the username the current group requested.
 
 ## Driving it with fake-github
@@ -85,6 +85,7 @@ cp "${SKILL}/fixtures/bot-approved-other.json" "${EVIDENCE}/fixture.json"
 test "$(cat "${EVIDENCE}/wait-for-bots/bots-approved.exit")" = "0"
 grep -F -q "Requested ann." "${EVIDENCE}/wait-for-bots/bots-approved.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/ready.json"
+cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ```
 
 - **Next stage.** Copy `fixtures/bots-and-ann-approved.json`. The exit code is 0, stdout contains `Requested dee.`, and the log matches `fixtures/expected/next-stage.json`. Restore the baseline fixture after this recipe.

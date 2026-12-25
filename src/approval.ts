@@ -122,12 +122,14 @@ export function isBotStageFinished(input: {
   readonly config: Config;
   readonly pullRequest: PullRequest;
 }): boolean {
-  return input.config.bots.every((login) =>
-    isApproved({
-      reviews: input.pullRequest.reviews,
-      login,
-      headSha: input.pullRequest.headSha,
-    }),
+  return input.config.bots.every(
+    (login) =>
+      sameLogin(login, input.pullRequest.authorLogin) ||
+      isApproved({
+        reviews: input.pullRequest.reviews,
+        login,
+        headSha: input.pullRequest.headSha,
+      }),
   );
 }
 
