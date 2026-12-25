@@ -1,6 +1,6 @@
 # Wait for bot approvals
 
-When `bots` lists one or more bot logins, a ready pull request gets no username request until every bot in `bots`, other than the pull request author, has approved the head commit. After those approvals, the action requests one username from the lowest-priority group.
+When `bots` lists one or more bot logins, a ready pull request gets no username request until every bot in `bots`, other than the pull request author, has an `APPROVED` review on the head commit. After those reviews, the action requests one username from the lowest-priority group.
 
 ## Sub-features
 
