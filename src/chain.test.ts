@@ -120,7 +120,6 @@ describe("review chain logs", () => {
       "Priority 2 reviewers: dee has not approved the head commit; eve has not approved the head commit. Selected reviewer: dee.",
       "Author fallback: none.",
       "No code owner has approved the head commit.",
-      "Requested ann.",
     ]);
     expect(collected.failures).toEqual([]);
   });

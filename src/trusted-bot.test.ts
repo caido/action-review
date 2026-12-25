@@ -57,6 +57,7 @@ function buildPullRequest(
   input: {
     readonly authorLogin?: string;
     readonly requestedReviewers?: readonly string[];
+    readonly reviews?: PullRequest["reviews"];
   } = {},
 ): PullRequest {
   return {
@@ -67,9 +68,16 @@ function buildPullRequest(
     baseSha: parseCommitSha("base123"),
     fork: false,
     requestedReviewers: (input.requestedReviewers ?? []).map(parseAccountLogin),
-    reviews: [],
+    reviews: input.reviews ?? [],
   };
 }
+
+const botHeadApproval = {
+  login: parseAccountLogin("coderabbitai[bot]"),
+  state: "APPROVED" as const,
+  submittedAt: "2026-12-01T00:00:00Z",
+  commitId: parseCommitSha("abc123"),
+};
 
 function buildHistory(initial: PullRequest) {
   let current = initial;
@@ -114,7 +122,10 @@ function toResultWithoutLogFields(result: RunResult) {
 describe("trusted bots", () => {
   it("treats an unset trusted-bots list as empty", async () => {
     const history = buildHistory(
-      buildPullRequest({ authorLogin: "renovate[bot]" }),
+      buildPullRequest({
+        authorLogin: "renovate[bot]",
+        reviews: [botHeadApproval],
+      }),
     );
 
     const result = await run({
@@ -134,7 +145,10 @@ describe("trusted bots", () => {
 
   it("treats an empty trusted-bots list as empty", async () => {
     const history = buildHistory(
-      buildPullRequest({ authorLogin: "renovate[bot]" }),
+      buildPullRequest({
+        authorLogin: "renovate[bot]",
+        reviews: [botHeadApproval],
+      }),
     );
 
     const result = await run({
@@ -203,7 +217,9 @@ groups:
   });
 
   it("keeps reviewer requests and approval requirements for any other author", async () => {
-    const history = buildHistory(buildPullRequest({ authorLogin: "zed" }));
+    const history = buildHistory(
+      buildPullRequest({ authorLogin: "zed", reviews: [botHeadApproval] }),
+    );
 
     const result = await run({
       configurationText: trustedConfiguration,
@@ -222,7 +238,10 @@ groups:
 
   it("keeps approval requirements when a required review bot opens the pull request", async () => {
     const history = buildHistory(
-      buildPullRequest({ authorLogin: "coderabbitai[bot]" }),
+      buildPullRequest({
+        authorLogin: "coderabbitai[bot]",
+        reviews: [botHeadApproval],
+      }),
     );
 
     const result = await run({

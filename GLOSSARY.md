@@ -2,7 +2,7 @@
 
 ## Stage
 
-A stage is one group in `.github/action-review.yml`. Stages run from the lowest priority number to the highest. The action requests the next stage after the current stage finishes.
+A stage is the configured `bots` list, or one group in `.github/action-review.yml`. When `bots` lists one or more bot logins, that list is stage 0. Human stages are the groups, from the lowest priority number to the highest. The action requests the next stage after the current stage finishes. When `bots` is empty or omitted, the lowest-priority group is the first stage.
 
 ## Group
 

@@ -118,6 +118,19 @@ export function isTrustedBotAuthor(input: {
   );
 }
 
+export function isBotStageFinished(input: {
+  readonly config: Config;
+  readonly pullRequest: PullRequest;
+}): boolean {
+  return input.config.bots.every((login) =>
+    isApproved({
+      reviews: input.pullRequest.reviews,
+      login,
+      headSha: input.pullRequest.headSha,
+    }),
+  );
+}
+
 export function isFallbackGroup(input: {
   readonly config: Config;
   readonly authorLogin: AccountLogin;

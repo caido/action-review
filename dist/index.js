@@ -17495,6 +17495,13 @@ function isSoloAuthor(input) {
 function isTrustedBotAuthor(input) {
 	return input.config.trustedBots.some((login) => sameLogin(login, input.authorLogin));
 }
+function isBotStageFinished(input) {
+	return input.config.bots.every((login) => isApproved({
+		reviews: input.pullRequest.reviews,
+		login,
+		headSha: input.pullRequest.headSha
+	}));
+}
 function isFallbackGroup(input) {
 	const top = input.config.groups[input.config.groups.length - 1];
 	if (top === void 0) return false;
@@ -28110,6 +28117,13 @@ function buildReviewerRequests(input) {
 	if (isTrustedBotAuthor({
 		config: input.config,
 		authorLogin: input.pullRequest.authorLogin
+	})) return {
+		kind: "request",
+		reviewers: []
+	};
+	if (!isBotStageFinished({
+		config: input.config,
+		pullRequest: input.pullRequest
 	})) return {
 		kind: "request",
 		reviewers: []

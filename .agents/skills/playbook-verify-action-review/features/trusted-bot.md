@@ -5,7 +5,7 @@ When the pull request author is a login in `trusted-bots`, the action requests n
 ## Sub-features
 
 - `trusted-author` posts a `success` `action-review` commit status when `renovate[bot]` opens the pull request and no reviewer has approved.
-- `other-author` still requests `ann` and posts a `pending` `action-review` commit status when `zed` opens the pull request under the same configuration.
+- `other-author` still requests `ann` and posts a `pending` `action-review` commit status when `zed` opens the pull request under the same configuration after `coderabbitai[bot]` approves the head commit.
 - `untrusted-bot` still requests `ann` and posts a `pending` `action-review` commit status when `renovate[bot]` opens the pull request and `trusted-bots` is unset.
 
 ## How to get to it (user POV)
@@ -70,14 +70,14 @@ fi
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/trusted-bot.json"
 ```
 
-- **Other author.** Copy `fixtures/baseline.json`. The exit code is 0, stdout contains `Requested ann.` and `No code owner has approved the head commit.`, and the log matches `fixtures/expected/trusted-other-author.json`.
+- **Other author.** Copy `fixtures/bot-approved-other.json`. The exit code is 0, stdout contains `Requested ann.` and `No code owner has approved the head commit.`, and the log matches `fixtures/expected/trusted-other-author.json`.
 
 ```bash
 set -euo pipefail
 SKILL=".agents/skills/playbook-verify-action-review"
 EVIDENCE="${SKILL}/evidence"
 NODE="$(mise which node)"
-cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
+cp "${SKILL}/fixtures/bot-approved-other.json" "${EVIDENCE}/fixture.json"
 : > "${EVIDENCE}/requests.jsonl"
 "${SKILL}/scripts/run-action.sh" \
   --api-url "http://127.0.0.1:41731" \
