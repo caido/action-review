@@ -1428,6 +1428,161 @@ groups: []
     ]);
   });
 
+  it("requests no username until every configured bot approves the head commit", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+    const text = `
+bots:
+  - coderabbitai[bot]
+  - dependabot[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+  - priority: 2
+    reviewers:
+      - login: dee
+      - login: eve
+`;
+
+    const waiting = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: parseCommitSha("abc123"),
+    });
+    const oneBot = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(toResultWithoutLogFields(waiting)).toEqual({
+      kind: "completed",
+      conclusion: "pending",
+      summary: "No code owner has approved the head commit.",
+      requested: [],
+    });
+    expect(toResultWithoutLogFields(oneBot)).toEqual({
+      kind: "completed",
+      conclusion: "pending",
+      summary: "No code owner has approved the head commit.",
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
+  });
+
+  it("requests the lowest-priority group after every configured bot approves", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+  - priority: 2
+    reviewers:
+      - login: dee
+      - login: eve
+`;
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: parseCommitSha("abc123"),
+    });
+
+    const first = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+    history.addReview({
+      login: login("ann"),
+      state: "APPROVED",
+      submittedAt: "2026-12-02T00:00:00Z",
+      commitId: parseCommitSha("abc123"),
+    });
+    const second = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(first).toMatchObject({
+      conclusion: "pending",
+      requested: [login("ann")],
+    });
+    expect(second).toMatchObject({
+      conclusion: "pending",
+      requested: [login("dee")],
+    });
+    expect(history.requestCalls).toEqual([[login("ann")], [login("dee")]]);
+  });
+
+  it("does not treat a bot approval on an earlier commit as finishing stage 0", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+    const text = `
+bots:
+  - coderabbitai[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+`;
+    history.addReview({
+      login: accountLogin("coderabbitai[bot]"),
+      state: "APPROVED",
+      submittedAt: "2026-12-01T00:00:00Z",
+      commitId: parseCommitSha("old123"),
+    });
+
+    const result = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(toResultWithoutLogFields(result)).toEqual({
+      kind: "completed",
+      conclusion: "pending",
+      summary: "No code owner has approved the head commit.",
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
+  });
+
+  it("requests the lowest-priority username when bots is an empty list", async () => {
+    const history = createHistory(createPullRequest({ number: 1 }));
+    const text = `
+bots: []
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+`;
+
+    const result = await run({
+      configurationText: text,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(result).toMatchObject({
+      conclusion: "pending",
+      requested: [login("ann")],
+    });
+    expect(history.requestCalls).toEqual([[login("ann")]]);
+  });
+
   it("replaces the opening pending status with the evaluated status", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
 

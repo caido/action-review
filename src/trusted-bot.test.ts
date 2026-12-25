@@ -8,6 +8,7 @@ import {
   type Login,
   type PullRequest,
   type RunResult,
+  type SubmittedReview,
   isAccountLogin,
   isLogin,
   parseCommitSha,
@@ -57,6 +58,7 @@ function buildPullRequest(
   input: {
     readonly authorLogin?: string;
     readonly requestedReviewers?: readonly string[];
+    readonly reviews?: PullRequest["reviews"];
   } = {},
 ): PullRequest {
   return {
@@ -67,9 +69,16 @@ function buildPullRequest(
     baseSha: parseCommitSha("base123"),
     fork: false,
     requestedReviewers: (input.requestedReviewers ?? []).map(parseAccountLogin),
-    reviews: [],
+    reviews: input.reviews ?? [],
   };
 }
+
+const botHeadApproval: SubmittedReview = {
+  login: parseAccountLogin("coderabbitai[bot]"),
+  state: "APPROVED",
+  submittedAt: "2026-12-01T00:00:00Z",
+  commitId: parseCommitSha("abc123"),
+};
 
 function buildHistory(initial: PullRequest) {
   let current = initial;
@@ -114,7 +123,10 @@ function toResultWithoutLogFields(result: RunResult) {
 describe("trusted bots", () => {
   it("treats an unset trusted-bots list as empty", async () => {
     const history = buildHistory(
-      buildPullRequest({ authorLogin: "renovate[bot]" }),
+      buildPullRequest({
+        authorLogin: "renovate[bot]",
+        reviews: [botHeadApproval],
+      }),
     );
 
     const result = await run({
@@ -134,7 +146,10 @@ describe("trusted bots", () => {
 
   it("treats an empty trusted-bots list as empty", async () => {
     const history = buildHistory(
-      buildPullRequest({ authorLogin: "renovate[bot]" }),
+      buildPullRequest({
+        authorLogin: "renovate[bot]",
+        reviews: [botHeadApproval],
+      }),
     );
 
     const result = await run({
@@ -203,7 +218,9 @@ groups:
   });
 
   it("keeps reviewer requests and approval requirements for any other author", async () => {
-    const history = buildHistory(buildPullRequest({ authorLogin: "zed" }));
+    const history = buildHistory(
+      buildPullRequest({ authorLogin: "zed", reviews: [botHeadApproval] }),
+    );
 
     const result = await run({
       configurationText: trustedConfiguration,
@@ -238,6 +255,40 @@ groups:
       requested: [parseLogin("ann")],
     });
     expect(history.requestCalls).toEqual([[parseLogin("ann")]]);
+  });
+
+  it("still waits for every other configured bot when a required review bot opens the pull request", async () => {
+    const history = buildHistory(
+      buildPullRequest({ authorLogin: "coderabbitai[bot]" }),
+    );
+
+    const result = await run({
+      configurationText: `
+bots:
+  - coderabbitai[bot]
+  - dependabot[bot]
+trusted-bots:
+  - renovate[bot]
+groups:
+  - priority: 1
+    reviewers:
+      - login: ann
+      - login: bob
+  - priority: 2
+    reviewers:
+      - login: dee
+`,
+      pullRequest: history.pullRequest(),
+      github: history.github,
+    });
+
+    expect(toResultWithoutLogFields(result)).toEqual({
+      kind: "completed",
+      conclusion: "pending",
+      summary: "No code owner has approved the head commit.",
+      requested: [],
+    });
+    expect(history.requestCalls).toEqual([]);
   });
 
   it("rejects a human login and a repeated bot login in trusted-bots", async () => {

@@ -2,6 +2,7 @@ import {
   getApprovingLogins,
   getStageReviewer,
   isApproved,
+  isBotStageFinished,
   isFallbackGroup,
   isSoloAuthor,
   isStageFinished,
@@ -48,6 +49,14 @@ function buildReviewerRequests(input: {
     isTrustedBotAuthor({
       config: input.config,
       authorLogin: input.pullRequest.authorLogin,
+    })
+  ) {
+    return { kind: "request", reviewers: [] };
+  }
+  if (
+    !isBotStageFinished({
+      config: input.config,
+      pullRequest: input.pullRequest,
     })
   ) {
     return { kind: "request", reviewers: [] };
