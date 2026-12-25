@@ -6,12 +6,14 @@ When `bots` lists one or more bot logins, a ready pull request gets no human rev
 
 - `waiting` requests nobody while `coderabbitai[bot]` has not approved the head commit.
 - `bots-approved` requests `ann` after `coderabbitai[bot]` approves the head commit.
+- `next-dee` requests `dee` after `ann` approves the head commit.
 
 ## How to get to it (user POV)
 
 - List one or more bot logins in `bots` in `.github/action-review.yml`.
 - Mark a pull request ready for review.
 - Wait for each configured bot to approve the head commit.
+- Approve the pull request as the reviewer the current human stage requested.
 
 ## Driving it with fake-github
 
@@ -83,6 +85,25 @@ cp "${SKILL}/fixtures/bot-approved-other.json" "${EVIDENCE}/fixture.json"
 test "$(cat "${EVIDENCE}/wait-for-bots/bots-approved.exit")" = "0"
 grep -F -q "Requested ann." "${EVIDENCE}/wait-for-bots/bots-approved.stdout"
 "${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/ready.json"
+```
+
+- **Next stage.** Copy `fixtures/bots-and-ann-approved.json`. The exit code is 0, stdout contains `Requested dee.`, and the log matches `fixtures/expected/next-stage.json`. Restore the baseline fixture after this recipe.
+
+```bash
+set -euo pipefail
+SKILL=".agents/skills/playbook-verify-action-review"
+EVIDENCE="${SKILL}/evidence"
+NODE="$(mise which node)"
+cp "${SKILL}/fixtures/bots-and-ann-approved.json" "${EVIDENCE}/fixture.json"
+: > "${EVIDENCE}/requests.jsonl"
+"${SKILL}/scripts/run-action.sh" \
+  --api-url "http://127.0.0.1:41731" \
+  --workspace "${EVIDENCE}/wait-for-bots/scratch" \
+  --evidence "${EVIDENCE}/wait-for-bots" \
+  --label "next-dee"
+test "$(cat "${EVIDENCE}/wait-for-bots/next-dee.exit")" = "0"
+grep -F -q "Requested dee." "${EVIDENCE}/wait-for-bots/next-dee.stdout"
+"${NODE}" "${SKILL}/scripts/expect-requests.ts" "${EVIDENCE}/requests.jsonl" "${SKILL}/fixtures/expected/next-stage.json"
 cp "${SKILL}/fixtures/baseline.json" "${EVIDENCE}/fixture.json"
 ```
 
