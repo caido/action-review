@@ -1428,7 +1428,7 @@ groups: []
     ]);
   });
 
-  it("requests no human reviewer until every configured bot approves the head commit", async () => {
+  it("requests no username until every configured bot approves the head commit", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
     const text = `
 bots:
@@ -1477,7 +1477,7 @@ groups:
     expect(history.requestCalls).toEqual([]);
   });
 
-  it("requests the lowest-priority human stage after every configured bot approves", async () => {
+  it("requests the lowest-priority group after every configured bot approves", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
     const text = `
 bots:
@@ -1559,7 +1559,7 @@ groups:
     expect(history.requestCalls).toEqual([]);
   });
 
-  it("requests the lowest-priority human reviewer when bots is an empty list", async () => {
+  it("requests the lowest-priority username when bots is an empty list", async () => {
     const history = createHistory(createPullRequest({ number: 1 }));
     const text = `
 bots: []

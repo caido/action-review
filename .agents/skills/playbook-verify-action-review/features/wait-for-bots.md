@@ -1,6 +1,6 @@
 # Wait for bot approvals
 
-When `bots` lists one or more bot logins, a ready pull request gets no human reviewer until every bot in `bots` has approved the head commit. After those approvals, the action requests one username from the lowest-priority group.
+When `bots` lists one or more bot logins, a ready pull request gets no username request until every bot in `bots` has approved the head commit. After those approvals, the action requests one username from the lowest-priority group.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ When `bots` lists one or more bot logins, a ready pull request gets no human rev
 - List one or more bot logins in `bots` in `.github/action-review.yml`.
 - Mark a pull request ready for review.
 - Wait for each configured bot to approve the head commit.
-- Approve the pull request as the reviewer the current human stage requested.
+- Approve the pull request as the username the current group requested.
 
 ## Driving it with fake-github
 

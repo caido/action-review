@@ -8,6 +8,7 @@ import {
   type Login,
   type PullRequest,
   type RunResult,
+  type SubmittedReview,
   isAccountLogin,
   isLogin,
   parseCommitSha,
@@ -72,9 +73,9 @@ function buildPullRequest(
   };
 }
 
-const botHeadApproval = {
+const botHeadApproval: SubmittedReview = {
   login: parseAccountLogin("coderabbitai[bot]"),
-  state: "APPROVED" as const,
+  state: "APPROVED",
   submittedAt: "2026-12-01T00:00:00Z",
   commitId: parseCommitSha("abc123"),
 };
